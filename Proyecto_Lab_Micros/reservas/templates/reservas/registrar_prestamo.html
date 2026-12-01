@@ -76,7 +76,7 @@
                        inputmode="numeric" autocomplete="off" placeholder="Escanea o escribe la boleta" required autofocus>
             </div>
             <button type="submit" id="accionPrincipal" class="btn btn-guinda px-4 w-100 w-sm-auto">
-                Validar alumno y continuar <span class="small d-none d-md-inline">(F2)</span>
+                Validar alumno y continuar {% if request.user.rol == 'ADMINISTRADOR' or request.user.rol == 'LABORATORISTA' %}<span class="small d-none d-md-inline">(F2)</span>{% endif %}
             </button>
         </form>
     </div>
@@ -106,7 +106,7 @@
 
         <div class="mb-3">
             <label for="buscarEquipo" class="form-label fw-semibold">
-                Buscar equipo o identificador <span class="d-none d-md-inline">(Ctrl+B)</span>
+                Buscar equipo o identificador
             </label>
             <input id="buscarEquipo" type="search" class="form-control" placeholder="Filtrar por nombre o código">
         </div>
@@ -134,7 +134,7 @@
             <div class="d-flex flex-column flex-sm-row justify-content-between gap-2">
                 <a class="btn btn-outline-secondary" href="?paso=1">Volver</a>
                 <button type="submit" id="accionPrincipal" class="btn btn-guinda px-4">
-                    Continuar a confirmación <span class="small d-none d-md-inline">(F2)</span>
+                    Continuar a confirmación {% if request.user.rol == 'ADMINISTRADOR' or request.user.rol == 'LABORATORISTA' %}<span class="small d-none d-md-inline">(F2)</span>{% endif %}
                 </button>
             </div>
         </form>
@@ -173,7 +173,7 @@
             <div class="d-flex flex-column flex-sm-row justify-content-between gap-2">
                 <a class="btn btn-outline-secondary" href="?paso=2">Volver a equipos</a>
                 <button type="submit" id="accionPrincipal" class="btn btn-guinda px-4">
-                    Confirmar préstamo <span class="d-none d-md-inline">(F2)</span>
+                    Confirmar préstamo {% if request.user.rol == 'ADMINISTRADOR' or request.user.rol == 'LABORATORISTA' %}<span class="d-none d-md-inline">(F2)</span>{% endif %}
                 </button>
             </div>
         </form>
@@ -185,36 +185,49 @@
     {% csrf_token %}
     <input type="hidden" name="accion" value="cancelar">
     <button type="submit" class="btn btn-link text-danger px-0">
-        Cancelar operación <span class="d-none d-md-inline">(Esc)</span>
+        Cancelar operación {% if request.user.rol == 'ADMINISTRADOR' or request.user.rol == 'LABORATORISTA' %}<span class="d-none d-md-inline">(Esc)</span>{% endif %}
     </button>
 </form>
-<p class="small text-muted mt-2 d-none d-md-block">Atajos: <kbd>F2</kbd> continuar o confirmar · <kbd>Esc</kbd> cancelar · <kbd>Ctrl+B</kbd> buscar.</p>
+
+{% if request.user.rol == 'ADMINISTRADOR' or request.user.rol == 'LABORATORISTA' %}
+<p class="small text-muted mt-2 d-none d-md-block">Atajos: <kbd>F2</kbd> continuar o confirmar · <kbd>Esc</kbd> cancelar · <kbd>Ctrl+B</kbd> página principal.</p>
+{% endif %}
 {% endblock %}
 
 {% block extra_js %}
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-    document.addEventListener("keydown", function (event) {
-        if (event.key === "F2") {
-            event.preventDefault();
-            const principal = document.getElementById("accionPrincipal");
-            if (principal) principal.click();
-        } else if (event.key === "Escape") {
-            event.preventDefault();
-            if (window.confirm("¿Deseas cancelar esta operación?")) {
-                const formCancelar = document.getElementById("formCancelar");
-                formCancelar.dispatchEvent(new Event("submit"));
-                formCancelar.requestSubmit();
+    const rolUsuario = "{{ request.user.rol|default:'' }}";
+    const puedeUsarAtajos = rolUsuario === "ADMINISTRADOR" || rolUsuario === "LABORATORISTA";
+    const urlInicio = "{% url 'inicio' %}";
+
+    if (puedeUsarAtajos) {
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "F2" || event.keyCode === 113) {
+                event.preventDefault();
+                const principal = document.getElementById("accionPrincipal");
+                if (principal && !principal.disabled) {
+                    const checkbox = document.getElementById("acepto_reglamento");
+                    if (checkbox && !checkbox.checked) {
+                        checkbox.checked = true;
+                    }
+                    principal.click();
+                }
+            } else if (event.key === "Escape") {
+                event.preventDefault();
+                if (window.confirm("¿Deseas cancelar esta operación?")) {
+                    const formCancelar = document.getElementById("formCancelar");
+                    if (formCancelar) {
+                        formCancelar.dispatchEvent(new Event("submit"));
+                        formCancelar.requestSubmit();
+                    }
+                }
+            } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "b") {
+                event.preventDefault();
+                window.location.href = urlInicio;
             }
-        } else if (event.ctrlKey && event.key.toLowerCase() === "b") {
-            event.preventDefault();
-            const buscador = document.getElementById("buscarEquipo") || document.getElementById("buscadorVentana");
-            if (buscador) {
-                buscador.focus();
-                buscador.select();
-            }
-        }
-    });
+        });
+    }
 
     const buscadorEquipo = document.getElementById("buscarEquipo");
     if (buscadorEquipo) {
@@ -228,4 +241,5 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 </script>
 {% endblock %}
+
 
