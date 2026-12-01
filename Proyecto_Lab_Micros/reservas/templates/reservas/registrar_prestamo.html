@@ -199,7 +199,7 @@
 document.addEventListener("DOMContentLoaded", function () {
     const rolUsuario = "{{ request.user.rol|default:'' }}";
     const puedeUsarAtajos = rolUsuario === "ADMINISTRADOR" || rolUsuario === "LABORATORISTA";
-    const urlInicio = "{% url 'inicio' %}";
+    const urlInicio = "{% url 'dashboard' %}";
 
     if (puedeUsarAtajos) {
         document.addEventListener("keydown", function (event) {
@@ -241,5 +241,4 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 </script>
 {% endblock %}
-
 
