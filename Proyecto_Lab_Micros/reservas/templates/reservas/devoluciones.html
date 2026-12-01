@@ -17,7 +17,7 @@
                 <div class="col-12 col-md-9">
                     <label for="boleta" class="form-label fw-semibold">Código de barras / boleta del alumno</label>
                     <input id="boleta" name="boleta" value="{{ entrada|default:boleta }}" class="form-control"
-                           placeholder="Escanea o escribe la boleta" autocomplete="off" autofocus>
+                           placeholder="Escanea o escribe la boleta" autocomplete="off">
                 </div>
                 <div class="col-12 col-md-3">
                     <button type="submit" class="btn btn-guinda w-100">Buscar préstamo</button>
@@ -166,11 +166,6 @@
 {% block extra_js %}
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-    const boleta = document.getElementById("boleta");
-    if (boleta) {
-        boleta.focus();
-        boleta.select();
-    }
     document.querySelectorAll(".estado-devolucion").forEach(function (estado) {
         const sufijo = estado.name.replace("estado_", "");
         const observaciones = document.getElementById("observaciones_" + sufijo);
