@@ -62,3 +62,31 @@ def notificaciones_interfaz(request):
         'notificaciones_no_leidas': len(notifs),
     }
 
+
+def carrito_interfaz(request):
+    if not getattr(request, 'user', None) or not request.user.is_authenticated:
+        return {'carrito_count': 0}
+
+    session = getattr(request, 'session', {})
+    carrito = session.get('carrito_solicitud', [])
+
+    if isinstance(carrito, list):
+        total = 0
+        for item in carrito:
+            if isinstance(item, dict):
+                try:
+                    total += int(item.get('cantidad', 1) or 1)
+                except (TypeError, ValueError):
+                    total += 1
+            else:
+                try:
+                    total += int(item or 1)
+                except (TypeError, ValueError):
+                    total += 1
+    elif isinstance(carrito, dict):
+        total = len(carrito)
+    else:
+        total = 0
+
+    return {'carrito_count': total}
+
