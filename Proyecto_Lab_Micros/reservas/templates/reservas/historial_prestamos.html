@@ -1,169 +1,279 @@
-{% extends "reservas/base_reservas.html" %}
+{% extends 'reservas/base_reservas.html' %}
 
-{% block title %}Historial de Préstamos | ESIME Culhuacán{% endblock %}
+{% block title %}Historial de Préstamos — Lab. Microcontroladores{% endblock %}
+
+{% block extra_css %}
+<style>
+  .sortable-th {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background-color 0.15s ease;
+  }
+  .sortable-th:hover {
+    background-color: #eef1f5;
+  }
+  .sort-indicator {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 0.85em;
+    opacity: 0.75;
+  }
+  .sortable-th.sort-asc .sort-indicator,
+  .sortable-th.sort-desc .sort-indicator {
+    opacity: 1;
+    color: #6c1d45;
+  }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
-    <div>
-        <h2 class="h4 fw-bold mb-1" style="color: var(--ipn-guinda);">Historial de Préstamos</h2>
-        <p class="text-muted mb-0">
-            Registro de fechas, materiales utilizados, devoluciones, faltantes y reportes de daño.
-        </p>
-    </div>
-</div>
+<div class="container-fluid px-3 px-md-4 py-3">
+  <div class="mb-3">
+    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary btn-sm">
+      &larr; Regresar
+    </a>
+  </div>
 
-<div class="card shadow-sm border-0 mb-4">
+  <div class="mb-3">
+    <h2 class="fw-bold mb-1" style="color: #6c1d45;">Historial de Préstamos</h2>
+    <p class="text-muted mb-0">Registro de fechas, materiales utilizados, devoluciones, faltantes y reportes de daño.</p>
+  </div>
+
+  <!-- Filtros -->
+  <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
-        <form method="get" class="row g-3 align-items-end">
-            <div class="col-12 col-md-4">
-                <label for="hist_q" class="form-label fw-semibold">Buscar por folio, material o matrícula</label>
-                <input id="hist_q" type="text" name="q" value="{{ query|default:'' }}" class="form-control" placeholder="Ej. RES-1004, ESP32, 2022...">
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-                <label for="hist_estado" class="form-label fw-semibold">Estado / incidencia</label>
-                <select id="hist_estado" name="estado" class="form-select">
-                    <option value="">Todos</option>
-                    <option value="DEVUELTO" {% if estado_sel == 'DEVUELTO' %}selected{% endif %}>Devuelto</option>
-                    <option value="NO_DEVUELTO" {% if estado_sel == 'NO_DEVUELTO' %}selected{% endif %}>No devuelto / Vencido</option>
-                    <option value="DANADO" {% if estado_sel == 'DANADO' %}selected{% endif %}>Dañado</option>
-                    <option value="ACTIVO" {% if estado_sel == 'ACTIVO' %}selected{% endif %}>En préstamo</option>
-                    <option value="PENDIENTE" {% if estado_sel == 'PENDIENTE' %}selected{% endif %}>Pendiente / Confirmada</option>
-                    <option value="CANCELADA" {% if estado_sel == 'CANCELADA' %}selected{% endif %}>Cancelada</option>
-                </select>
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-                <label for="hist_fecha" class="form-label fw-semibold">Fecha</label>
-                <input id="hist_fecha" type="date" name="fecha" value="{{ fecha_sel|default:'' }}" class="form-control">
-            </div>
-            <div class="col-12 col-md-2 d-flex flex-column flex-sm-row gap-2">
-                <button type="submit" class="btn btn-guinda w-100">Filtrar</button>
-                <a href="{% url 'reservas:historial_prestamos' %}" class="btn btn-outline-secondary w-100">Limpiar</a>
-            </div>
-        </form>
+      <form method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-4">
+          <label for="id_q" class="form-label fw-semibold">Buscar por folio, material o matrícula</label>
+          <input type="text" name="q" id="id_q" value="{{ filtro_q|default:'' }}"
+                 class="form-control" style="font-size: 16px;"
+                 placeholder="Ej. RES-1004, ESP32, 2022...">
+        </div>
+        <div class="col-12 col-md-3">
+          <label for="id_estado" class="form-label fw-semibold">Estado / incidencia</label>
+          <select name="estado" id="id_estado" class="form-select" style="font-size: 16px;">
+            <option value="">Todos</option>
+            <option value="en_prestamo" {% if filtro_estado == 'en_prestamo' %}selected{% endif %}>En préstamo</option>
+            <option value="devuelto" {% if filtro_estado == 'devuelto' %}selected{% endif %}>Devuelto</option>
+            <option value="vencido" {% if filtro_estado == 'vencido' %}selected{% endif %}>No devuelto / Vencido</option>
+            <option value="danado" {% if filtro_estado == 'danado' %}selected{% endif %}>Dañado / Incompleto</option>
+            <option value="cancelada" {% if filtro_estado == 'cancelada' %}selected{% endif %}>Cancelada</option>
+          </select>
+        </div>
+        <div class="col-12 col-md-3">
+          <label for="id_fecha" class="form-label fw-semibold">Fecha</label>
+          <input type="date" name="fecha" id="id_fecha" value="{{ filtro_fecha|default:'' }}"
+                 class="form-control" style="font-size: 16px;">
+        </div>
+        <div class="col-12 col-md-2 d-flex gap-2">
+          <button type="submit" class="btn text-white w-100" style="background-color: #6c1d45; min-height: 42px;">
+            Filtrar
+          </button>
+          <a href="{% url 'reservas:historial_prestamos' %}" class="btn btn-outline-secondary w-100 d-flex align-items-center justify-content-center" style="min-height: 42px;">
+            Limpiar
+          </a>
+        </div>
+      </form>
     </div>
+  </div>
+
+  <!-- Tarjetas resumen -->
+  <div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-muted small">Total registros</div>
+          <div class="fs-3 fw-bold text-dark">{{ total_registros|default:registros|length }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-muted small">Devueltos</div>
+          <div class="fs-3 fw-bold text-success">{{ total_devueltos|default:0 }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-muted small">No devueltos</div>
+          <div class="fs-3 fw-bold text-danger">{{ total_no_devueltos|default:0 }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="col-6 col-md-3">
+      <div class="card border-0 shadow-sm h-100">
+        <div class="card-body">
+          <div class="text-muted small">Dañados</div>
+          <div class="fs-3 fw-bold text-warning">{{ total_danados|default:0 }}</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabla de historial -->
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span class="small text-muted">Total de registros encontrados: <strong>{{ registros|length }}</strong></span>
+      <span class="small text-muted">Haz clic en los encabezados con <strong>&#8597;</strong> para ordenar</span>
+    </div>
+    <div class="table-responsive">
+      <table id="tablaHistorialPrestamos" class="table table-hover align-middle mb-0" style="min-width: 620px;">
+        <thead class="table-light">
+          <tr>
+            <th class="sortable-th" data-col="0" data-type="folio">
+              Folio y fechas <span class="sort-indicator">&#8597;</span>
+            </th>
+            {% if es_personal_lab or user.rol != 'alumno' %}
+            <th class="sortable-th" data-col="1" data-type="text">
+              Solicitante <span class="sort-indicator">&#8597;</span>
+            </th>
+            <th class="sortable-th" data-col="2" data-type="text">
+              Material ocupado <span class="sort-indicator">&#8597;</span>
+            </th>
+            <th class="sortable-th" data-col="3" data-type="text">
+              Devolución / incidencia <span class="sort-indicator">&#8597;</span>
+            </th>
+            <th class="sortable-th" data-col="4" data-type="text">
+              Observaciones <span class="sort-indicator">&#8597;</span>
+            </th>
+            {% else %}
+            <th class="sortable-th" data-col="1" data-type="text">
+              Material ocupado <span class="sort-indicator">&#8597;</span>
+            </th>
+            <th class="sortable-th" data-col="2" data-type="text">
+              Devolución / incidencia <span class="sort-indicator">&#8597;</span>
+            </th>
+            <th class="sortable-th" data-col="3" data-type="text">
+              Observaciones <span class="sort-indicator">&#8597;</span>
+            </th>
+            {% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in registros %}
+          <tr>
+            <td data-sort="{{ item.folio|default:'' }}">
+              <div class="fw-bold">Folio {{ item.folio }}</div>
+              {% if item.fecha_prestamo %}
+                <div class="small text-muted">Fecha: {{ item.fecha_prestamo|date:"d/m/Y H:i" }}</div>
+              {% elif item.creado_en %}
+                <div class="small text-muted">Fecha: {{ item.creado_en|date:"d/m/Y H:i" }}</div>
+              {% endif %}
+              {% if item.fecha_limite %}
+                <div class="small text-muted">Límite: {{ item.fecha_limite|date:"d/m/Y H:i" }}</div>
+              {% endif %}
+              {% if item.fecha_devolucion %}
+                <div class="small text-success">Devuelto: {{ item.fecha_devolucion|date:"d/m/Y H:i" }}</div>
+              {% endif %}
+            </td>
+
+            {% if es_personal_lab or user.rol != 'alumno' %}
+            <td data-sort="{{ item.solicitante_nombre|default:item.usuario.get_full_name|default:'' }}">
+              <div class="fw-semibold">{{ item.solicitante_nombre|default:item.usuario.get_full_name }}</div>
+              <div class="small text-muted">{{ item.solicitante_matricula|default:item.usuario.matricula|default:"" }}</div>
+            </td>
+            {% endif %}
+
+            <td data-sort="{{ item.material_nombre|default:item.equipo_nombre|default:'' }}">
+              <div class="fw-bold">{{ item.material_nombre|default:item.equipo_nombre }}</div>
+              {% if item.codigo_unidad or item.id_unico %}
+                <div class="small fw-semibold" style="color: #b02a6b;">{{ item.codigo_unidad|default:item.id_unico }}</div>
+              {% endif %}
+              <div class="small text-muted">Cantidad: {{ item.cantidad|default:1 }}</div>
+            </td>
+
+            <td data-sort="{{ item.estado_texto|default:item.get_estado_display|default:item.estado|default:'' }}">
+              {% with est=item.estado_codigo|default:item.estado %}
+                {% if est == 'en_prestamo' or est == 'activo' or est == 'entregado' %}
+                  <span class="badge bg-primary">{{ item.estado_texto|default:"En préstamo" }}</span>
+                {% elif est == 'devuelto' or est == 'completado' %}
+                  <span class="badge bg-success">{{ item.estado_texto|default:"Devuelto" }}</span>
+                {% elif est == 'vencido' or est == 'no_devuelto' or est == 'adeudo' %}
+                  <span class="badge bg-danger">{{ item.estado_texto|default:"No devuelto" }}</span>
+                {% elif est == 'danado' or est == 'incompleto' %}
+                  <span class="badge bg-warning text-dark">{{ item.estado_texto|default:"Dañado" }}</span>
+                {% else %}
+                  <span class="badge bg-secondary">{{ item.estado_texto|default:item.get_estado_display|default:est }}</span>
+                {% endif %}
+              {% endwith %}
+            </td>
+
+            <td data-sort="{{ item.observaciones|default:'Sin observaciones' }}">
+              <span class="small text-muted">{{ item.observaciones|default:"Sin observaciones" }}</span>
+            </td>
+          </tr>
+          {% empty %}
+          <tr class="fila-vacia">
+            <td colspan="5" class="text-center py-4 text-muted">
+              No se encontraron registros con los filtros seleccionados.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
 </div>
+{% endblock %}
 
-<div class="row row-cols-2 row-cols-md-4 g-3 mb-4">
-    <div class="col">
-        <div class="card shadow-sm border-0 h-100">
-            <div class="card-body">
-                <div class="small text-muted">Total registros</div>
-                <div class="fs-4 fw-bold">{{ resumen.total|default:0 }}</div>
-            </div>
-        </div>
-    </div>
-    <div class="col">
-        <div class="card shadow-sm border-0 h-100">
-            <div class="card-body">
-                <div class="small text-muted">Devueltos</div>
-                <div class="fs-4 fw-bold text-success">{{ resumen.devueltos|default:0 }}</div>
-            </div>
-        </div>
-    </div>
-    <div class="col">
-        <div class="card shadow-sm border-0 h-100">
-            <div class="card-body">
-                <div class="small text-muted">No devueltos</div>
-                <div class="fs-4 fw-bold text-danger">{{ resumen.no_devueltos|default:0 }}</div>
-            </div>
-        </div>
-    </div>
-    <div class="col">
-        <div class="card shadow-sm border-0 h-100">
-            <div class="card-body">
-                <div class="small text-muted">Dañados</div>
-                <div class="fs-4 fw-bold text-warning">{{ resumen.danados|default:0 }}</div>
-            </div>
-        </div>
-    </div>
-</div>
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const table = document.getElementById('tablaHistorialPrestamos');
+  if (!table) return;
 
-<div class="card shadow-sm border-0">
-    <div class="card-header bg-white text-muted small">
-        Total de registros encontrados: <strong>{{ registros|length }}</strong>
-    </div>
+  const headers = table.querySelectorAll('thead th.sortable-th');
+  const tbody = table.querySelector('tbody');
 
-    {% if not registros %}
-        <div class="text-center py-5 px-3">
-            <p class="fs-5 fw-semibold text-muted mb-1">No hay registros en el historial de préstamos</p>
-            <p class="text-muted small mb-0">Aquí aparecerán las fechas, materiales ocupados y el estado de devolución o incidencia.</p>
-        </div>
-    {% else %}
-        <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
-                <thead class="table-light">
-                    <tr>
-                        <th>Folio y fechas</th>
-                        {% if es_operador %}
-                            <th>Alumno / matrícula</th>
-                        {% endif %}
-                        <th>Material ocupado</th>
-                        <th>Devolución / incidencia</th>
-                        <th>Observaciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for item in registros %}
-                    <tr>
-                        <td>
-                            <strong>Folio {{ item.folio }}</strong>
-                            {% if item.fecha_prestamo %}
-                                <small class="d-block text-muted">Fecha: {{ item.fecha_prestamo|date:"d/m/Y H:i" }}</small>
-                            {% endif %}
-                            {% if item.fecha_devolucion %}
-                                <small class="d-block text-success">Devuelto: {{ item.fecha_devolucion|date:"d/m/Y H:i" }}</small>
-                            {% elif item.fecha_limite %}
-                                <small class="d-block text-muted">Límite: {{ item.fecha_limite|date:"d/m/Y H:i" }}</small>
-                            {% endif %}
-                        </td>
+  function extractSortValue(cell, type) {
+    const raw = (cell.getAttribute('data-sort') || cell.innerText || '').trim();
+    if (type === 'folio') {
+      const match = raw.match(/(\d+)/);
+      return match ? parseInt(match[1], 10) : raw.toLowerCase();
+    }
+    return raw.toLowerCase();
+  }
 
-                        {% if es_operador %}
-                        <td>
-                            <strong>{{ item.alumno_nombre }}</strong>
-                            <small class="d-block text-muted">{{ item.matricula }}</small>
-                        </td>
-                        {% endif %}
+  headers.forEach((th) => {
+    th.addEventListener('click', function () {
+      const colIndex = parseInt(th.getAttribute('data-col'), 10);
+      const sortType = th.getAttribute('data-type') || 'text';
+      const isAsc = !th.classList.contains('sort-asc');
 
-                        <td>
-                            <strong>{{ item.material_nombre }}</strong>
-                            {% if item.id_material %}
-                                <code class="d-block">{{ item.id_material }}</code>
-                            {% endif %}
-                            <small class="d-block text-muted">Cantidad: {{ item.cantidad }}</small>
-                        </td>
+      headers.forEach((h) => {
+        h.classList.remove('sort-asc', 'sort-desc');
+        const ind = h.querySelector('.sort-indicator');
+        if (ind) ind.innerHTML = '&#8597;';
+      });
 
-                        <td>
-                            {% if item.resultado == 'DEVUELTO' %}
-                                <span class="badge text-bg-success">{{ item.etiqueta_estado }}</span>
-                            {% elif item.resultado == 'DANADO' %}
-                                <span class="badge text-bg-warning text-dark">{{ item.etiqueta_estado }}</span>
-                            {% elif item.resultado == 'NO_DEVUELTO' %}
-                                <span class="badge text-bg-danger">{{ item.etiqueta_estado }}</span>
-                            {% elif item.resultado == 'ACTIVO' %}
-                                <span class="badge text-bg-primary">{{ item.etiqueta_estado }}</span>
-                            {% elif item.resultado == 'CANCELADA' %}
-                                <span class="badge text-bg-secondary">{{ item.etiqueta_estado }}</span>
-                            {% else %}
-                                <span class="badge text-bg-info text-dark">{{ item.etiqueta_estado }}</span>
-                            {% endif %}
-                        </td>
+      th.classList.add(isAsc ? 'sort-asc' : 'sort-desc');
+      const indicator = th.querySelector('.sort-indicator');
+      if (indicator) indicator.innerHTML = isAsc ? '&#8593;' : '&#8595;';
 
-                        <td class="small">
-                            {% if item.detalle %}
-                                <div>{{ item.detalle }}</div>
-                            {% else %}
-                                <span class="text-muted">Sin observaciones</span>
-                            {% endif %}
-                            {% if item.tiene_adeudo and request.user.rol == 'ADMINISTRADOR' %}
-                                <a href="{% url 'reservas:adeudos' %}" class="d-inline-block mt-1">Ver en Adeudos</a>
-                            {% endif %}
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    {% endif %}
-</div>
+      const rows = Array.from(tbody.querySelectorAll('tr')).filter(
+        (r) => !r.classList.contains('fila-vacia')
+      );
+
+      rows.sort((rowA, rowB) => {
+        const valA = extractSortValue(rowA.children[colIndex], sortType);
+        const valB = extractSortValue(rowB.children[colIndex], sortType);
+
+        if (typeof valA === 'number' && typeof valB === 'number') {
+          return isAsc ? valA - valB : valB - valA;
+        }
+        return isAsc
+          ? String(valA).localeCompare(String(valB), 'es', { numeric: true })
+          : String(valB).localeCompare(String(valA), 'es', { numeric: true });
+      });
+
+      rows.forEach((row) => tbody.appendChild(row));
+    });
+  });
+});
+</script>
 {% endblock %}
 

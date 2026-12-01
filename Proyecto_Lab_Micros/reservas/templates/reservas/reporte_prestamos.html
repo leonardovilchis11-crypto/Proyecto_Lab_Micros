@@ -1,116 +1,197 @@
-{% extends "reservas/base_reservas.html" %}
+{% extends 'reservas/base_reservas.html' %}
 
-{% block title %}Reporte de préstamos | ESIME Culhuacán{% endblock %}
+{% block title %}Reporte de Préstamos — Lab. Microcontroladores{% endblock %}
+
+{% block extra_css %}
+<style>
+  .sortable-th {
+    cursor: pointer;
+    user-select: none;
+    white-space: nowrap;
+    transition: background-color 0.15s ease;
+  }
+  .sortable-th:hover {
+    background-color: #eef1f5;
+  }
+  .sort-indicator {
+    display: inline-block;
+    margin-left: 4px;
+    font-size: 0.85em;
+    opacity: 0.75;
+  }
+  .sortable-th.sort-asc .sort-indicator,
+  .sortable-th.sort-desc .sort-indicator {
+    opacity: 1;
+    color: #6c1d45;
+  }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+<div class="container-fluid px-3 px-md-4 py-3">
+  <div class="mb-3">
+    <a href="{% url 'dashboard' %}" class="btn btn-outline-secondary btn-sm">
+      &larr; Regresar
+    </a>
+  </div>
+
+  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <div>
-        <h2 class="h4 fw-bold mb-1" style="color: var(--ipn-guinda);">Reporte de préstamos</h2>
-        <p class="text-muted mb-0">Consulta administrativa de entregas y devoluciones de equipo.</p>
+      <h2 class="fw-bold mb-1" style="color: #6c1d45;">Reporte de Préstamos</h2>
+      <p class="text-muted mb-0">Consulta general de préstamos, filtros por periodo y exportación.</p>
     </div>
-    <span class="badge bg-dark fs-6">Registros: {{ total_registros }}</span>
-</div>
+  </div>
 
-<div class="card shadow-sm border-0 mb-4">
+  <!-- Filtros -->
+  <div class="card border-0 shadow-sm mb-4">
     <div class="card-body">
-        <form method="get" class="row g-3 align-items-end">
-            <div class="col-12 col-md-4">
-                <label for="filtro_q" class="form-label fw-semibold">Buscar por matrícula, alumno, folio o equipo</label>
-                <input id="filtro_q" name="q" value="{{ query }}" class="form-control" placeholder="Ej. RES-1001 o 2022641234">
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-                <label for="filtro_fecha" class="form-label fw-semibold">Fecha de entrega o devolución</label>
-                <input id="filtro_fecha" type="date" name="fecha" value="{{ fecha_sel }}" class="form-control" lang="es-MX">
-            </div>
-            <div class="col-12 col-sm-6 col-md-3">
-                <label for="filtro_estatus" class="form-label fw-semibold">Estatus</label>
-                <select id="filtro_estatus" name="estatus" class="form-select">
-                    <option value="">Todos</option>
-                    {% for valor, etiqueta in estatus_opciones %}
-                    <option value="{{ valor }}" {% if estatus_sel == valor %}selected{% endif %}>{{ etiqueta }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div class="col-12 col-md-2 d-flex flex-column flex-sm-row gap-2">
-                <button type="submit" class="btn btn-guinda w-100">Filtrar</button>
-                <a href="{% url 'reservas:reporte_prestamos' %}" class="btn btn-outline-secondary w-100">Limpiar</a>
-            </div>
-        </form>
+      <form method="get" class="row g-3 align-items-end">
+        <div class="col-12 col-md-4">
+          <label for="id_q_rep" class="form-label fw-semibold">Buscar por folio, alumno, matrícula o material</label>
+          <input type="text" name="q" id="id_q_rep" value="{{ request.GET.q|default:'' }}"
+                 class="form-control" style="font-size: 16px;"
+                 placeholder="Ej. RES-1004, 2022..., ESP32">
+        </div>
+        <div class="col-12 col-md-3">
+          <label for="id_fecha_inicio" class="form-label fw-semibold">Desde</label>
+          <input type="date" name="fecha_inicio" id="id_fecha_inicio" value="{{ request.GET.fecha_inicio|default:'' }}"
+                 class="form-control" style="font-size: 16px;">
+        </div>
+        <div class="col-12 col-md-3">
+          <label for="id_fecha_fin" class="form-label fw-semibold">Hasta</label>
+          <input type="date" name="fecha_fin" id="id_fecha_fin" value="{{ request.GET.fecha_fin|default:'' }}"
+                 class="form-control" style="font-size: 16px;">
+        </div>
+        <div class="col-12 col-md-2 d-flex gap-2">
+          <button type="submit" class="btn text-white w-100" style="background-color: #6c1d45; min-height: 42px;">
+            Filtrar
+          </button>
+          <a href="{% url 'reservas:reporte_prestamos' %}" class="btn btn-outline-secondary w-100 d-flex align-items-center justify-content-center" style="min-height: 42px;">
+            Limpiar
+          </a>
+        </div>
+      </form>
     </div>
-</div>
+  </div>
 
-<div class="card shadow-sm border-0">
-    {% if not prestamos %}
-    <div class="text-center py-5 px-3">
-        <p class="fs-5 fw-semibold text-muted mb-2">No hay préstamos registrados</p>
-        <p class="text-muted mb-0">Prueba con otros filtros o registra una entrega desde ventanilla.</p>
+  <!-- Tabla de reporte -->
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span class="small text-muted">Registros en el reporte: <strong>{{ prestamos|default:registros|length }}</strong></span>
+      <span class="small text-muted">Haz clic en los encabezados con <strong>&#8597;</strong> para ordenar</span>
     </div>
-    {% else %}
     <div class="table-responsive">
-        <table class="table table-hover align-middle mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th class="ps-3"><a href="?{{ enlaces_orden.folio }}" class="text-decoration-none text-dark">Folio ↕</a></th>
-                    <th><a href="?{{ enlaces_orden.alumno }}" class="text-decoration-none text-dark">Alumno / Boleta ↕</a></th>
-                    <th><a href="?{{ enlaces_orden.equipo }}" class="text-decoration-none text-dark">Equipo e ID único ↕</a></th>
-                    <th><a href="?{{ enlaces_orden.fecha_entrega }}" class="text-decoration-none text-dark">Entrega ↕</a></th>
-                    <th><a href="?{{ enlaces_orden.fecha_devolucion }}" class="text-decoration-none text-dark">Devolución ↕</a></th>
-                    <th>Límite de devolución</th>
-                    <th><a href="?{{ enlaces_orden.estatus }}" class="text-decoration-none text-dark">Estatus final ↕</a></th>
-                    <th class="text-end pe-3">Comprobante</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for p in prestamos %}
-                <tr>
-                    <td class="ps-3 fw-bold">#{{ p.folio }}</td>
-                    <td>{{ p.alumno }}<small class="d-block text-muted">{{ p.boleta }}</small></td>
-                    <td>{{ p.equipo }}</td>
-                    <td>{{ p.fecha }}</td>
-                    <td>{{ p.fecha_devolucion }}</td>
-                    <td>{{ p.fecha_limite|default:"—" }}</td>
-                    <td>
-                        {% if p.estatus_filtro == "ACTIVO" %}
-                        <span class="badge text-bg-warning">Activo</span>
-                        {% elif p.estatus_filtro == "VENCIDO" %}
-                        <span class="badge text-bg-danger">{{ p.estatus }}</span>
-                        {% elif p.estatus_filtro == "DANADO" %}
-                        <span class="badge text-bg-danger">{{ p.estatus }}</span>
-                        {% else %}
-                        <span class="badge text-bg-success">{{ p.estatus }}</span>
-                        {% endif %}
-                    </td>
-                    <td class="text-end pe-3">
-                        <a class="btn btn-outline-dark btn-sm"
-                           href="{% url 'reservas:comprobante' p.folio %}"
-                           target="_blank" rel="noopener">Ver PDF</a>
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+      <table id="tablaReportePrestamos" class="table table-hover align-middle mb-0" style="min-width: 620px;">
+        <thead class="table-light">
+          <tr>
+            <th class="sortable-th" data-col="0" data-type="folio">
+              Folio <span class="sort-indicator">&#8597;</span>
+            </th>
+            <th class="sortable-th" data-col="1" data-type="text">
+              Solicitante <span class="sort-indicator">&#8597;</span>
+            </th>
+            <th class="sortable-th" data-col="2" data-type="text">
+              Material / Equipo <span class="sort-indicator">&#8597;</span>
+            </th>
+            <th class="sortable-th" data-col="3" data-type="text">
+              Fecha y Hora <span class="sort-indicator">&#8597;</span>
+            </th>
+            <th class="sortable-th" data-col="4" data-type="text">
+              Estado <span class="sort-indicator">&#8597;</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in prestamos|default:registros %}
+          <tr>
+            <td data-sort="{{ item.folio|default:'' }}">
+              <span class="fw-bold">{{ item.folio }}</span>
+            </td>
+            <td data-sort="{{ item.usuario.get_full_name|default:item.solicitante_nombre|default:'' }}">
+              <div class="fw-semibold">{{ item.usuario.get_full_name|default:item.solicitante_nombre }}</div>
+              <div class="small text-muted">{{ item.usuario.matricula|default:item.solicitante_matricula|default:"" }}</div>
+            </td>
+            <td data-sort="{{ item.material_nombre|default:item.equipo_nombre|default:'' }}">
+              <div class="fw-semibold">{{ item.material_nombre|default:item.equipo_nombre }}</div>
+              {% if item.codigo_unidad or item.id_unico %}
+                <div class="small" style="color: #b02a6b;">{{ item.codigo_unidad|default:item.id_unico }}</div>
+              {% endif %}
+            </td>
+            <td data-sort="{{ item.fecha_prestamo|default:item.creado_en|date:'Y-m-d H:i' }}">
+              <div class="small">{{ item.fecha_prestamo|default:item.creado_en|date:"d/m/Y H:i" }}</div>
+            </td>
+            <td data-sort="{{ item.get_estado_display|default:item.estado_texto|default:item.estado|default:'' }}">
+              <span class="badge bg-secondary">{{ item.get_estado_display|default:item.estado_texto|default:item.estado }}</span>
+            </td>
+          </tr>
+          {% empty %}
+          <tr class="fila-vacia">
+            <td colspan="5" class="text-center py-4 text-muted">
+              No hay registros para mostrar en este reporte.
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
     </div>
-    <div class="card-footer d-flex flex-wrap justify-content-between align-items-center gap-2">
-        <small class="text-muted">
-            Mostrando {{ page_obj.start_index }}–{{ page_obj.end_index }} de {{ total_registros }} registros.
-        </small>
-        <nav aria-label="Paginación del historial de préstamos">
-            <ul class="pagination pagination-sm mb-0">
-                <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
-                    {% if page_obj.has_previous %}
-                    <a class="page-link" href="?{% if query_params %}{{ query_params }}&{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
-                    {% else %}<span class="page-link">Anterior</span>{% endif %}
-                </li>
-                <li class="page-item disabled"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
-                <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
-                    {% if page_obj.has_next %}
-                    <a class="page-link" href="?{% if query_params %}{{ query_params }}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
-                    {% else %}<span class="page-link">Siguiente</span>{% endif %}
-                </li>
-            </ul>
-        </nav>
-    </div>
-    {% endif %}
+  </div>
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  const table = document.getElementById('tablaReportePrestamos');
+  if (!table) return;
+
+  const headers = table.querySelectorAll('thead th.sortable-th');
+  const tbody = table.querySelector('tbody');
+
+  function extractSortValue(cell, type) {
+    const raw = (cell.getAttribute('data-sort') || cell.innerText || '').trim();
+    if (type === 'folio') {
+      const match = raw.match(/(\d+)/);
+      return match ? parseInt(match[1], 10) : raw.toLowerCase();
+    }
+    return raw.toLowerCase();
+  }
+
+  headers.forEach((th) => {
+    th.addEventListener('click', function () {
+      const colIndex = parseInt(th.getAttribute('data-col'), 10);
+      const sortType = th.getAttribute('data-type') || 'text';
+      const isAsc = !th.classList.contains('sort-asc');
+
+      headers.forEach((h) => {
+        h.classList.remove('sort-asc', 'sort-desc');
+        const ind = h.querySelector('.sort-indicator');
+        if (ind) ind.innerHTML = '&#8597;';
+      });
+
+      th.classList.add(isAsc ? 'sort-asc' : 'sort-desc');
+      const indicator = th.querySelector('.sort-indicator');
+      if (indicator) indicator.innerHTML = isAsc ? '&#8593;' : '&#8595;';
+
+      const rows = Array.from(tbody.querySelectorAll('tr')).filter(
+        (r) => !r.classList.contains('fila-vacia')
+      );
+
+      rows.sort((rowA, rowB) => {
+        const valA = extractSortValue(rowA.children[colIndex], sortType);
+        const valB = extractSortValue(rowB.children[colIndex], sortType);
+
+        if (typeof valA === 'number' && typeof valB === 'number') {
+          return isAsc ? valA - valB : valB - valA;
+        }
+        return isAsc
+          ? String(valA).localeCompare(String(valB), 'es', { numeric: true })
+          : String(valB).localeCompare(String(valA), 'es', { numeric: true });
+      });
+
+      rows.forEach((row) => tbody.appendChild(row));
+    });
+  });
+});
+</script>
 {% endblock %}
 
