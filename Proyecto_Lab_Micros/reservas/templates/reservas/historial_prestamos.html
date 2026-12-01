@@ -46,7 +46,7 @@
       <form method="get" class="row g-3 align-items-end">
         <div class="col-12 col-md-4">
           <label for="id_q" class="form-label fw-semibold">Buscar por folio, material o matrícula</label>
-          <input type="text" name="q" id="id_q" value="{{ filtro_q|default:request.GET.q|default:'' }}"
+          <input type="text" name="q" id="id_q" value="{{ query|default:'' }}"
                  class="form-control" style="font-size: 16px;"
                  placeholder="Ej. RES-1004, ESP32, 2022...">
         </div>
@@ -54,16 +54,16 @@
           <label for="id_estado" class="form-label fw-semibold">Estado / incidencia</label>
           <select name="estado" id="id_estado" class="form-select" style="font-size: 16px;">
             <option value="">Todos</option>
-            <option value="en_prestamo" {% if filtro_estado == 'en_prestamo' or request.GET.estado == 'en_prestamo' %}selected{% endif %}>En préstamo</option>
-            <option value="devuelto" {% if filtro_estado == 'devuelto' or request.GET.estado == 'devuelto' %}selected{% endif %}>Devuelto</option>
-            <option value="vencido" {% if filtro_estado == 'vencido' or request.GET.estado == 'vencido' %}selected{% endif %}>No devuelto / Vencido</option>
-            <option value="danado" {% if filtro_estado == 'danado' or request.GET.estado == 'danado' %}selected{% endif %}>Dañado / Incompleto</option>
-            <option value="cancelada" {% if filtro_estado == 'cancelada' or request.GET.estado == 'cancelada' %}selected{% endif %}>Cancelada</option>
+            <option value="ACTIVO" {% if estado_sel == 'ACTIVO' %}selected{% endif %}>En préstamo</option>
+            <option value="DEVUELTO" {% if estado_sel == 'DEVUELTO' %}selected{% endif %}>Devuelto</option>
+            <option value="NO_DEVUELTO" {% if estado_sel == 'NO_DEVUELTO' %}selected{% endif %}>No devuelto / Vencido</option>
+            <option value="DANADO" {% if estado_sel == 'DANADO' %}selected{% endif %}>Dañado / Incompleto</option>
+            <option value="PENDIENTE" {% if estado_sel == 'PENDIENTE' %}selected{% endif %}>Pendiente</option>
           </select>
         </div>
         <div class="col-12 col-md-3">
           <label for="id_fecha" class="form-label fw-semibold">Fecha</label>
-          <input type="date" name="fecha" id="id_fecha" value="{{ fecha_sel|default:filtro_fecha|default:request.GET.fecha|default:'' }}"
+          <input type="date" name="fecha" id="id_fecha" value="{{ fecha_sel|default:'' }}"
                  class="form-control" style="font-size: 16px;">
         </div>
         <div class="col-12 col-md-2 d-flex gap-2">
@@ -84,7 +84,7 @@
       <div class="card border-0 shadow-sm h-100">
         <div class="card-body">
           <div class="text-muted small">Total registros</div>
-          <div class="fs-3 fw-bold text-dark">{{ total_registros|default:registros|length }}</div>
+          <div class="fs-3 fw-bold text-dark">{{ resumen.total|default:registros|length }}</div>
         </div>
       </div>
     </div>
@@ -92,7 +92,7 @@
       <div class="card border-0 shadow-sm h-100">
         <div class="card-body">
           <div class="text-muted small">Devueltos</div>
-          <div class="fs-3 fw-bold text-success">{{ total_devueltos|default:0 }}</div>
+          <div class="fs-3 fw-bold text-success">{{ resumen.devueltos|default:0 }}</div>
         </div>
       </div>
     </div>
@@ -100,7 +100,7 @@
       <div class="card border-0 shadow-sm h-100">
         <div class="card-body">
           <div class="text-muted small">No devueltos</div>
-          <div class="fs-3 fw-bold text-danger">{{ total_no_devueltos|default:0 }}</div>
+          <div class="fs-3 fw-bold text-danger">{{ resumen.no_devueltos|default:0 }}</div>
         </div>
       </div>
     </div>
@@ -108,7 +108,7 @@
       <div class="card border-0 shadow-sm h-100">
         <div class="card-body">
           <div class="text-muted small">Dañados</div>
-          <div class="fs-3 fw-bold text-warning">{{ total_danados|default:0 }}</div>
+          <div class="fs-3 fw-bold text-warning">{{ resumen.danados|default:0 }}</div>
         </div>
       </div>
     </div>
@@ -127,7 +127,7 @@
             <th class="sortable-th" data-col="0" data-type="folio">
               Folio y fechas <span class="sort-indicator">&#8597;</span>
             </th>
-            {% if es_personal_lab or user.rol != 'alumno' %}
+            {% if es_operador %}
             <th class="sortable-th" data-col="1" data-type="text">
               Solicitante <span class="sort-indicator">&#8597;</span>
             </th>
@@ -169,7 +169,7 @@
               {% endif %}
             </td>
 
-            {% if es_personal_lab or user.rol != 'alumno' %}
+            {% if es_operador %}
             <td data-sort="{{ item.alumno_nombre|default:'' }}">
               <div class="fw-semibold">{{ item.alumno_nombre|default:"" }}</div>
               <div class="small text-muted">{{ item.matricula|default:"" }}</div>
@@ -186,13 +186,13 @@
 
             <td data-sort="{{ item.etiqueta_estado|default:item.resultado|default:'' }}">
               {% with res=item.resultado|default:'' %}
-                {% if res == 'ACTIVO' or res == 'en_prestamo' %}
+                {% if res == 'ACTIVO' %}
                   <span class="badge bg-primary">{{ item.etiqueta_estado|default:"En préstamo" }}</span>
-                {% elif res == 'DEVUELTO' or res == 'devuelto' %}
+                {% elif res == 'DEVUELTO' %}
                   <span class="badge bg-success">{{ item.etiqueta_estado|default:"Devuelto" }}</span>
-                {% elif res == 'VENCIDO' or res == 'NO_DEVUELTO' or item.tiene_adeudo %}
+                {% elif res == 'NO_DEVUELTO' or item.tiene_adeudo %}
                   <span class="badge bg-danger">{{ item.etiqueta_estado|default:"No devuelto" }}</span>
-                {% elif res == 'DANADO' or res == 'INCOMPLETO' %}
+                {% elif res == 'DANADO' %}
                   <span class="badge bg-warning text-dark">{{ item.etiqueta_estado|default:"Dañado" }}</span>
                 {% else %}
                   <span class="badge bg-secondary">{{ item.etiqueta_estado|default:res }}</span>
@@ -274,4 +274,5 @@ document.addEventListener('DOMContentLoaded', function () {
 });
 </script>
 {% endblock %}
+
 
