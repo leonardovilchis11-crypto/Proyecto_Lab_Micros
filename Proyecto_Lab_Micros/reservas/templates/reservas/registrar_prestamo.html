@@ -76,7 +76,7 @@
                        inputmode="numeric" autocomplete="off" placeholder="Escanea o escribe la boleta" required autofocus>
             </div>
             <button type="submit" id="accionPrincipal" class="btn btn-guinda px-4 w-100 w-sm-auto">
-                Validar alumno y continuar {% if request.user.rol == 'ADMINISTRADOR' or request.user.rol == 'LABORATORISTA' %}<span class="small d-none d-md-inline">(F2)</span>{% endif %}
+                Validar alumno y continuar
             </button>
         </form>
     </div>
@@ -134,7 +134,7 @@
             <div class="d-flex flex-column flex-sm-row justify-content-between gap-2">
                 <a class="btn btn-outline-secondary" href="?paso=1">Volver</a>
                 <button type="submit" id="accionPrincipal" class="btn btn-guinda px-4">
-                    Continuar a confirmación {% if request.user.rol == 'ADMINISTRADOR' or request.user.rol == 'LABORATORISTA' %}<span class="small d-none d-md-inline">(F2)</span>{% endif %}
+                    Continuar a confirmación
                 </button>
             </div>
         </form>
@@ -173,7 +173,7 @@
             <div class="d-flex flex-column flex-sm-row justify-content-between gap-2">
                 <a class="btn btn-outline-secondary" href="?paso=2">Volver a equipos</a>
                 <button type="submit" id="accionPrincipal" class="btn btn-guinda px-4">
-                    Confirmar préstamo {% if request.user.rol == 'ADMINISTRADOR' or request.user.rol == 'LABORATORISTA' %}<span class="d-none d-md-inline">(F2)</span>{% endif %}
+                    Confirmar préstamo
                 </button>
             </div>
         </form>
