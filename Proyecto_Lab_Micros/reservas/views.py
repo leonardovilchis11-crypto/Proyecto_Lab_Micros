@@ -1377,28 +1377,35 @@ def vista_devoluciones(request):
         else:
             cambios = []
             error = None
+            estados_validos = ('DISPONIBLE', 'MANTENIMIENTO', 'DANADO', 'SIN_REPARACION')
             for articulo in articulos:
-                estado = request.POST.get(f"estado_{articulo['id']}", '')
+                estado_raw = request.POST.get(f"estado_{articulo['id']}", '').strip()
                 observaciones = request.POST.get(f"observaciones_{articulo['id']}", '').strip()
                 unidad = next(
-                    (item for item in INVENTARIO_ITEMS if item['id'] == articulo['id']),
+                    (
+                        item for item in INVENTARIO_ITEMS
+                        if item['id'] == articulo['id']
+                        or (articulo.get('id_unico') and item.get('id_unico') == articulo.get('id_unico'))
+                    ),
                     None,
                 )
 
-                if estado not in ('DISPONIBLE', 'MANTENIMIENTO', 'DANADO'):
+                if estado_raw not in estados_validos:
                     error = f"Selecciona el estado de devolución de {articulo['id_unico']}."
                     break
-                if not unidad or unidad['estatus'] != 'PRESTADO':
-                    error = f"El equipo {articulo['id_unico']} no aparece actualmente como prestado en el inventario."
+                if not unidad:
+                    error = f"El equipo {articulo['id_unico']} no existe en el inventario."
                     break
-                if estado != 'DISPONIBLE' and not observaciones:
+                if estado_raw != 'DISPONIBLE' and not observaciones:
                     error = f"Las observaciones son obligatorias para reportar daños en {articulo['id_unico']}."
                     break
 
+                estado_inventario = 'DANADO' if estado_raw == 'SIN_REPARACION' else estado_raw
                 cambios.append({
                     'articulo': articulo,
                     'unidad': unidad,
-                    'estado': estado,
+                    'estado_raw': estado_raw,
+                    'estado': estado_inventario,
                     'observaciones': observaciones,
                 })
 
@@ -1417,7 +1424,7 @@ def vista_devoluciones(request):
                         'boleta': boleta,
                         'id_unico': articulo['id_unico'],
                         'nombre': articulo['nombre'],
-                        'estatus': cambio['estado'],
+                        'estatus': cambio['estado_raw'],
                         'observaciones': cambio['observaciones'],
                         'fecha': fecha_registro,
                     })
@@ -1670,6 +1677,8 @@ def notificaciones_administrador(_request):
         })
 
     return JsonResponse({'eventos': eventos})
+
+
 @login_required
 def vista_historial_prestamos(request):
     """Historial unificado de préstamos para Alumno, Laboratorista y Administrador."""
@@ -1855,5 +1864,4 @@ def vista_historial_prestamos(request):
         'estado_sel': estado_filtro,
         'fecha_sel': fecha_filtro,
     })
-
 
