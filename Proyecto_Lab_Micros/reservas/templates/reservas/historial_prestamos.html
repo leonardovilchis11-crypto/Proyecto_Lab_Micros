@@ -46,7 +46,7 @@
       <form method="get" class="row g-3 align-items-end">
         <div class="col-12 col-md-4">
           <label for="id_q" class="form-label fw-semibold">Buscar por folio, material o matrícula</label>
-          <input type="text" name="q" id="id_q" value="{{ filtro_q|default:'' }}"
+          <input type="text" name="q" id="id_q" value="{{ filtro_q|default:request.GET.q|default:'' }}"
                  class="form-control" style="font-size: 16px;"
                  placeholder="Ej. RES-1004, ESP32, 2022...">
         </div>
@@ -54,16 +54,16 @@
           <label for="id_estado" class="form-label fw-semibold">Estado / incidencia</label>
           <select name="estado" id="id_estado" class="form-select" style="font-size: 16px;">
             <option value="">Todos</option>
-            <option value="en_prestamo" {% if filtro_estado == 'en_prestamo' %}selected{% endif %}>En préstamo</option>
-            <option value="devuelto" {% if filtro_estado == 'devuelto' %}selected{% endif %}>Devuelto</option>
-            <option value="vencido" {% if filtro_estado == 'vencido' %}selected{% endif %}>No devuelto / Vencido</option>
-            <option value="danado" {% if filtro_estado == 'danado' %}selected{% endif %}>Dañado / Incompleto</option>
-            <option value="cancelada" {% if filtro_estado == 'cancelada' %}selected{% endif %}>Cancelada</option>
+            <option value="en_prestamo" {% if filtro_estado == 'en_prestamo' or request.GET.estado == 'en_prestamo' %}selected{% endif %}>En préstamo</option>
+            <option value="devuelto" {% if filtro_estado == 'devuelto' or request.GET.estado == 'devuelto' %}selected{% endif %}>Devuelto</option>
+            <option value="vencido" {% if filtro_estado == 'vencido' or request.GET.estado == 'vencido' %}selected{% endif %}>No devuelto / Vencido</option>
+            <option value="danado" {% if filtro_estado == 'danado' or request.GET.estado == 'danado' %}selected{% endif %}>Dañado / Incompleto</option>
+            <option value="cancelada" {% if filtro_estado == 'cancelada' or request.GET.estado == 'cancelada' %}selected{% endif %}>Cancelada</option>
           </select>
         </div>
         <div class="col-12 col-md-3">
           <label for="id_fecha" class="form-label fw-semibold">Fecha</label>
-          <input type="date" name="fecha" id="id_fecha" value="{{ filtro_fecha|default:'' }}"
+          <input type="date" name="fecha" id="id_fecha" value="{{ fecha_sel|default:filtro_fecha|default:request.GET.fecha|default:'' }}"
                  class="form-control" style="font-size: 16px;">
         </div>
         <div class="col-12 col-md-2 d-flex gap-2">
@@ -160,8 +160,6 @@
               <div class="fw-bold">Folio {{ item.folio }}</div>
               {% if item.fecha_prestamo %}
                 <div class="small text-muted">Fecha: {{ item.fecha_prestamo|date:"d/m/Y H:i" }}</div>
-              {% elif item.creado_en %}
-                <div class="small text-muted">Fecha: {{ item.creado_en|date:"d/m/Y H:i" }}</div>
               {% endif %}
               {% if item.fecha_limite %}
                 <div class="small text-muted">Límite: {{ item.fecha_limite|date:"d/m/Y H:i" }}</div>
@@ -172,38 +170,38 @@
             </td>
 
             {% if es_personal_lab or user.rol != 'alumno' %}
-            <td data-sort="{{ item.solicitante_nombre|default:item.usuario.get_full_name|default:'' }}">
-              <div class="fw-semibold">{{ item.solicitante_nombre|default:item.usuario.get_full_name }}</div>
-              <div class="small text-muted">{{ item.solicitante_matricula|default:item.usuario.matricula|default:"" }}</div>
+            <td data-sort="{{ item.alumno_nombre|default:'' }}">
+              <div class="fw-semibold">{{ item.alumno_nombre|default:"" }}</div>
+              <div class="small text-muted">{{ item.matricula|default:"" }}</div>
             </td>
             {% endif %}
 
-            <td data-sort="{{ item.material_nombre|default:item.equipo_nombre|default:'' }}">
-              <div class="fw-bold">{{ item.material_nombre|default:item.equipo_nombre }}</div>
-              {% if item.codigo_unidad or item.id_unico %}
-                <div class="small fw-semibold" style="color: #b02a6b;">{{ item.codigo_unidad|default:item.id_unico }}</div>
+            <td data-sort="{{ item.material_nombre|default:'' }}">
+              <div class="fw-bold">{{ item.material_nombre|default:"" }}</div>
+              {% if item.id_material %}
+                <div class="small fw-semibold" style="color: #b02a6b;">{{ item.id_material }}</div>
               {% endif %}
               <div class="small text-muted">Cantidad: {{ item.cantidad|default:1 }}</div>
             </td>
 
-            <td data-sort="{{ item.estado_texto|default:item.get_estado_display|default:item.estado|default:'' }}">
-              {% with est=item.estado_codigo|default:item.estado %}
-                {% if est == 'en_prestamo' or est == 'activo' or est == 'entregado' %}
-                  <span class="badge bg-primary">{{ item.estado_texto|default:"En préstamo" }}</span>
-                {% elif est == 'devuelto' or est == 'completado' %}
-                  <span class="badge bg-success">{{ item.estado_texto|default:"Devuelto" }}</span>
-                {% elif est == 'vencido' or est == 'no_devuelto' or est == 'adeudo' %}
-                  <span class="badge bg-danger">{{ item.estado_texto|default:"No devuelto" }}</span>
-                {% elif est == 'danado' or est == 'incompleto' %}
-                  <span class="badge bg-warning text-dark">{{ item.estado_texto|default:"Dañado" }}</span>
+            <td data-sort="{{ item.etiqueta_estado|default:item.resultado|default:'' }}">
+              {% with res=item.resultado|default:'' %}
+                {% if res == 'ACTIVO' or res == 'en_prestamo' %}
+                  <span class="badge bg-primary">{{ item.etiqueta_estado|default:"En préstamo" }}</span>
+                {% elif res == 'DEVUELTO' or res == 'devuelto' %}
+                  <span class="badge bg-success">{{ item.etiqueta_estado|default:"Devuelto" }}</span>
+                {% elif res == 'VENCIDO' or res == 'NO_DEVUELTO' or item.tiene_adeudo %}
+                  <span class="badge bg-danger">{{ item.etiqueta_estado|default:"No devuelto" }}</span>
+                {% elif res == 'DANADO' or res == 'INCOMPLETO' %}
+                  <span class="badge bg-warning text-dark">{{ item.etiqueta_estado|default:"Dañado" }}</span>
                 {% else %}
-                  <span class="badge bg-secondary">{{ item.estado_texto|default:item.get_estado_display|default:est }}</span>
+                  <span class="badge bg-secondary">{{ item.etiqueta_estado|default:res }}</span>
                 {% endif %}
               {% endwith %}
             </td>
 
-            <td data-sort="{{ item.observaciones|default:'Sin observaciones' }}">
-              <span class="small text-muted">{{ item.observaciones|default:"Sin observaciones" }}</span>
+            <td data-sort="{{ item.detalle|default:'Sin observaciones' }}">
+              <span class="small text-muted">{{ item.detalle|default:"Sin observaciones" }}</span>
             </td>
           </tr>
           {% empty %}
