@@ -6,7 +6,7 @@
 <div class="container-fluid px-2 px-md-3 py-2">
     <div class="mb-3">
         <h2 class="fw-bold mb-1" style="color: #6a1b29;">Recepción de Equipos</h2>
-        <p class="text-muted mb-0">Escanea el código de barras del equipo o ingresa la boleta del alumno para consultar sus préstamos activos.</p>
+        <p class="text-muted mb-0">Ingresa la boleta del alumno para consultar sus préstamos activos.</p>
     </div>
 
     <div class="card shadow-sm border-0 mb-4">
@@ -15,9 +15,9 @@
                 {% csrf_token %}
                 <input type="hidden" name="accion" value="buscar">
                 <div class="col-12 col-md-9">
-                    <label for="boleta" class="form-label fw-semibold">Código de barras / boleta del alumno</label>
+                    <label for="boleta" class="form-label fw-semibold">Boleta del alumno</label>
                     <input id="boleta" name="boleta" value="{{ entrada|default:boleta }}" class="form-control"
-                           placeholder="Escanea o escribe la boleta" autocomplete="off">
+                           placeholder="Escribe la boleta" autocomplete="off">
                 </div>
                 <div class="col-12 col-md-3">
                     <button type="submit" class="btn btn-guinda w-100">Buscar préstamo</button>
