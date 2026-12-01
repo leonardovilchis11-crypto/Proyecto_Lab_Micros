@@ -97,7 +97,8 @@
                                 class="form-select estado-devolucion" required>
                             <option value="DISPONIBLE" {% if articulo.estado_seleccionado == 'DISPONIBLE' %}selected{% endif %}>Buen estado (Disponible)</option>
                             <option value="MANTENIMIENTO" {% if articulo.estado_seleccionado == 'MANTENIMIENTO' %}selected{% endif %}>En mantenimiento</option>
-                            <option value="DANADO" {% if articulo.estado_seleccionado == 'DANADO' %}selected{% endif %}>Dañado</option>
+                            <option value="DANADO" {% if articulo.estado_seleccionado == 'DANADO' %}selected{% endif %}>Dañado (posible reparación)</option>
+                            <option value="SIN_REPARACION" {% if articulo.estado_seleccionado == 'SIN_REPARACION' %}selected{% endif %}>Gravedad (totalmente dañado sin reparación)</option>
                         </select>
                     </div>
                     <div class="col-12 col-md-7 contenedor-observaciones-devolucion {% if articulo.estado_seleccionado|default:'DISPONIBLE' == 'DISPONIBLE' %}d-none{% endif %}"
@@ -147,7 +148,9 @@
                         <td>
                             {% if registro.estatus == 'DISPONIBLE' %}Buen estado
                             {% elif registro.estatus == 'MANTENIMIENTO' %}En mantenimiento
-                            {% else %}Dañado{% endif %}
+                            {% elif registro.estatus == 'DANADO' %}Dañado (posible reparación)
+                            {% elif registro.estatus == 'SIN_REPARACION' %}Gravedad (totalmente dañado sin reparación)
+                            {% else %}{{ registro.estatus }}{% endif %}
                         </td>
                         <td>{{ registro.observaciones|default:"—" }}</td>
                     </tr>
