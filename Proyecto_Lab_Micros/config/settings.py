@@ -67,6 +67,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'usuarios.context_processors.notificaciones_interfaz',
+                'usuarios.context_processors.carrito_interfaz',
             ],
         },
     },
