@@ -270,6 +270,10 @@ def registrar_personal(request):
             personal = form.save(commit=False)
             personal.set_password(form.cleaned_data['password'])
             personal.save()
+            messages.success(
+                request,
+                f"Personal operativo {personal.nombre_completo} ({personal.boleta_credencial}) registrado correctamente.",
+            )
             return redirect('padron_usuarios')
     else:
         form = RegistroPersonalForm()

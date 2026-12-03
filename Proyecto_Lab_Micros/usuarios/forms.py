@@ -174,20 +174,51 @@ class RegistroAlumnoForm(forms.ModelForm):
 class RegistroPersonalForm(forms.ModelForm):
     first_name = forms.CharField(
         max_length=150,
+        required=True,
         label="Nombre(s)",
+        error_messages={'required': 'El nombre es obligatorio.'},
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej. Pablo'})
     )
     last_name = forms.CharField(
         max_length=150,
+        required=True,
         label="Apellidos",
+        error_messages={'required': 'Los apellidos son obligatorios.'},
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej. Hernández López'})
     )
-    password = forms.CharField(widget=forms.PasswordInput(render_value=True, attrs={'class': 'form-control'}), min_length=8, label="Clave de acceso")
-    confirmar_password = forms.CharField(widget=forms.PasswordInput(render_value=True, attrs={'class': 'form-control'}), label="Confirmar clave")
+    password = forms.CharField(
+        required=True,
+        min_length=8,
+        label="Clave de acceso",
+        error_messages={
+            'required': 'La clave de acceso es obligatoria.',
+            'min_length': 'La clave de acceso debe tener al menos 8 caracteres.',
+        },
+        widget=forms.PasswordInput(render_value=True, attrs={'class': 'form-control'})
+    )
+    confirmar_password = forms.CharField(
+        required=True,
+        label="Confirmar clave",
+        error_messages={'required': 'Debes confirmar la clave de acceso.'},
+        widget=forms.PasswordInput(render_value=True, attrs={'class': 'form-control'})
+    )
 
     class Meta:
         model = Usuario
         fields = ['first_name', 'last_name', 'boleta_credencial', 'correo_institucional', 'rol', 'password']
+        error_messages = {
+            'boleta_credencial': {
+                'required': 'El número de credencial institucional es obligatorio.',
+                'unique': 'Este número de credencial ya se encuentra registrado.',
+            },
+            'correo_institucional': {
+                'required': 'El correo institucional es obligatorio.',
+                'unique': 'Este correo institucional ya se encuentra registrado.',
+            },
+            'rol': {
+                'required': 'Debes seleccionar un perfil (laboratorista o administrador).',
+            },
+        }
         widgets = {
             'boleta_credencial': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Número de empleado / credencial'}),
             'correo_institucional': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'correo@ipn.mx'}),
@@ -200,11 +231,37 @@ class RegistroPersonalForm(forms.ModelForm):
             (Usuario.Rol.LABORATORISTA, 'Laboratorista'),
             (Usuario.Rol.ADMINISTRADOR, 'Administrador'),
         ]
+        for campo in self.fields.values():
+            campo.required = True
+
+    def clean_boleta_credencial(self):
+        credencial = (self.cleaned_data.get('boleta_credencial') or '').strip()
+        if not credencial:
+            raise ValidationError("El número de credencial institucional es obligatorio.")
+        qs = Usuario.objects.filter(boleta_credencial__iexact=credencial)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError("Este número de credencial ya se encuentra registrado.")
+        return credencial
+
+    def clean_correo_institucional(self):
+        correo = (self.cleaned_data.get('correo_institucional') or '').strip()
+        if not correo:
+            raise ValidationError("El correo institucional es obligatorio.")
+        qs = Usuario.objects.filter(correo_institucional__iexact=correo)
+        if self.instance and self.instance.pk:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise ValidationError("Este correo institucional ya se encuentra registrado.")
+        return correo
 
     def clean(self):
         cleaned_data = super().clean()
-        if cleaned_data.get("password") != cleaned_data.get("confirmar_password"):
-            raise ValidationError("Las claves de acceso no coinciden.")
+        password = cleaned_data.get("password")
+        confirmar = cleaned_data.get("confirmar_password")
+        if password and confirmar and password != confirmar:
+            self.add_error("confirmar_password", "Las claves de acceso no coinciden.")
         return cleaned_data
 
     def save(self, commit=True):
