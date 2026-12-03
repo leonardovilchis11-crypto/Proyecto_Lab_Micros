@@ -61,7 +61,7 @@
                                 <tr>
                                     <th>Código</th>
                                     <th>Material / Equipo</th>
-                                    <th style="min-width: 150px;">Cantidad</th>
+                                    <th style="min-width: 165px;">Cantidad</th>
                                     <th class="text-end">Quitar</th>
                                 </tr>
                             </thead>
@@ -69,14 +69,40 @@
                                 {% for item in carrito %}
                                 <tr>
                                     <td><span class="badge bg-light text-dark border">{{ item.id_unico }}</span></td>
-                                    <td class="fw-semibold">{{ item.nombre }}</td>
+                                    <td>
+                                        <div class="fw-semibold">{{ item.nombre }}</div>
+                                        <small class="text-muted">Disponibles en stock: {{ item.stock_disponible }}</small>
+                                        {% if item.stock_disponible <= 0 %}
+                                            <div class="small text-danger fw-semibold mt-1">
+                                                No hay piezas suficientes disponibles.
+                                            </div>
+                                        {% elif item.cantidad > item.stock_disponible %}
+                                            <div class="small text-danger fw-semibold mt-1">
+                                                No hay piezas suficientes (máx. {{ item.stock_disponible }}).
+                                            </div>
+                                        {% endif %}
+                                    </td>
                                     <td>
                                         <form method="post" action="{% url 'reservas:carrito' %}" class="d-flex gap-1">
                                             {% csrf_token %}
                                             <input type="hidden" name="accion" value="actualizar_cantidad">
                                             <input type="hidden" name="item_id" value="{{ item.id }}">
-                                            <input type="number" name="cantidad" value="{{ item.cantidad }}" min="1" max="20" class="form-control form-control-sm text-center" style="min-width: 68px;">
-                                            <button type="submit" class="btn btn-sm btn-outline-dark" title="Actualizar">OK</button>
+                                            <input
+                                                type="number"
+                                                name="cantidad"
+                                                value="{{ item.cantidad }}"
+                                                min="{% if item.stock_disponible > 0 %}1{% else %}0{% endif %}"
+                                                {% if item.stock_disponible > 0 %}max="{{ item.stock_disponible }}"{% endif %}
+                                                {% if item.stock_disponible <= 0 %}disabled{% endif %}
+                                                class="form-control form-control-sm text-center"
+                                                style="min-width: 68px;"
+                                            >
+                                            <button
+                                                type="submit"
+                                                class="btn btn-sm btn-outline-dark"
+                                                title="Actualizar"
+                                                {% if item.stock_disponible <= 0 %}disabled{% endif %}
+                                            >OK</button>
                                         </form>
                                     </td>
                                     <td class="text-end">
@@ -154,7 +180,7 @@
                     </div>
 
                     <div class="d-grid">
-                        <button type="submit" class="btn btn-guinda py-2 fw-bold" {% if not carrito or bloqueado_por_adeudo %}disabled{% endif %}>
+                        <button type="submit" class="btn btn-guinda py-2 fw-bold" {% if not carrito or total_articulos <= 0 or bloqueado_por_adeudo %}disabled{% endif %}>
                             {% if bloqueado_por_adeudo %}
                                 Solicitud Bloqueada por Adeudo Activo
                             {% else %}

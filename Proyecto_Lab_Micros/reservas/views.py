@@ -4,14 +4,16 @@ from datetime import datetime, time, timedelta
 from io import BytesIO
 from pathlib import Path
 from xml.sax.saxutils import escape
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.paginator import Paginator
+from django.db import transaction
 from django.db.models import Q, Value
 from django.db.models.functions import Concat
-from django.core.paginator import Paginator
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
-from django.shortcuts import render, redirect, get_object_or_404
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_GET
@@ -104,60 +106,6 @@ def _solicitud_a_fila(solicitud):
     }
 
 
-def _obtener_carrito_normalizado(request):
-    """
-    Lee request.session['carrito_solicitud'] y consolida cantidades conservando
-    categoría y especificaciones de cada material.
-    """
-    inventario_por_id = {str(m['id']): m for m in INVENTARIO_ITEMS}
-    raw_carrito = request.session.get('carrito_solicitud', [])
-    consolidado = {}
-    for item in raw_carrito:
-        key = str(item.get('id'))
-        base = inventario_por_id.get(key, {})
-        cant = int(item.get('cantidad', 1))
-        if key not in consolidado:
-            consolidado[key] = {
-                'id': item.get('id'),
-                'id_unico': item.get('id_unico') or base.get('id_unico', f"EQ-{item.get('id')}"),
-                'nombre': item.get('nombre') or base.get('nombre', 'Equipo de laboratorio'),
-                'categoria': item.get('categoria') or base.get('categoria', 'General'),
-                'especificaciones': item.get('especificaciones') or base.get('especificaciones', ''),
-                'cantidad': cant,
-            }
-        else:
-            if 'cantidad' not in item:
-                consolidado[key]['cantidad'] += cant
-            else:
-                consolidado[key]['cantidad'] = max(consolidado[key]['cantidad'], cant)
-    lista = list(consolidado.values())
-    request.session['carrito_solicitud'] = lista
-    request.session.modified = True
-    return lista
-
-
-def _inicializar_datos_demo(request):
-    """Inicializa el préstamo de demostración en sesión si no existe."""
-    if 'prestamos_activos_demo' not in request.session:
-        request.session['prestamos_activos_demo'] = [
-            {
-                'folio': 'PREST-501',
-                'boleta': getattr(request.user, 'boleta_credencial', '2022640001'),
-                'equipos': 'Tarjeta de Desarrollo ESP32 NodeMCU (MIC-ESP32-003)',
-                'articulos': [
-                    {
-                        'id': 3,
-                        'id_unico': 'MIC-ESP32-003',
-                        'nombre': 'Tarjeta de Desarrollo ESP32 NodeMCU',
-                    },
-                ],
-                'hora_limite': 'Hoy, 14:30 hrs',
-                'estatus': 'ACTIVO',
-                'semaforo': 'amarillo',
-            }
-        ]
-
-
 def _es_operador(user):
     return user.rol in ('LABORATORISTA', 'ADMINISTRADOR')
 
@@ -210,6 +158,105 @@ def _sincronizar_inventario_prestamos():
     for unidad in INVENTARIO_ITEMS:
         if unidad['id_unico'] in estados:
             unidad['estatus'] = estados[unidad['id_unico']]
+
+
+def _stock_disponible_por_nombre():
+    """Cuenta cuántas piezas tienen estatus DISPONIBLE por nombre de equipo."""
+    _sincronizar_inventario_prestamos()
+    conteo = {}
+    for unidad in INVENTARIO_ITEMS:
+        nombre = unidad.get('nombre', '')
+        if not nombre:
+            continue
+        conteo.setdefault(nombre, 0)
+        if unidad.get('estatus') == 'DISPONIBLE':
+            conteo[nombre] += 1
+    return conteo
+
+
+def _obtener_carrito_normalizado(request):
+    """
+    Lee request.session['carrito_solicitud'], consolida cantidades, adjunta
+    stock_disponible según las unidades DISPONIBLES en INVENTARIO_ITEMS y
+    ajusta si excede el stock real mostrando aviso de piezas insuficientes.
+    """
+    inventario_por_id = {str(m['id']): m for m in INVENTARIO_ITEMS}
+    stock_por_nombre = _stock_disponible_por_nombre()
+    raw_carrito = request.session.get('carrito_solicitud', [])
+    consolidado = {}
+
+    for item in raw_carrito:
+        key = str(item.get('id'))
+        base = inventario_por_id.get(key, {})
+        nombre = item.get('nombre') or base.get('nombre', 'Equipo de laboratorio')
+        stock_disp = max(0, stock_por_nombre.get(nombre, 0))
+        try:
+            cant = int(item.get('cantidad', 1))
+        except (TypeError, ValueError):
+            cant = 1
+
+        if key not in consolidado:
+            consolidado[key] = {
+                'id': item.get('id'),
+                'id_unico': item.get('id_unico') or base.get('id_unico', f"EQ-{item.get('id')}"),
+                'nombre': nombre,
+                'categoria': item.get('categoria') or base.get('categoria', 'General'),
+                'especificaciones': item.get('especificaciones') or base.get('especificaciones', ''),
+                'cantidad': cant,
+                'stock_disponible': stock_disp,
+            }
+        else:
+            if 'cantidad' not in item:
+                consolidado[key]['cantidad'] += cant
+            else:
+                consolidado[key]['cantidad'] = max(consolidado[key]['cantidad'], cant)
+            consolidado[key]['stock_disponible'] = stock_disp
+
+    lista = []
+    for entry in consolidado.values():
+        stock_disp = entry['stock_disponible']
+        cant = entry['cantidad']
+        if stock_disp <= 0:
+            if cant > 0:
+                messages.warning(
+                    request,
+                    f"No hay piezas suficientes disponibles de {entry['nombre']} en este momento.",
+                )
+            entry['cantidad'] = 0
+        elif cant > stock_disp:
+            entry['cantidad'] = stock_disp
+            messages.warning(
+                request,
+                f"No hay piezas suficientes de {entry['nombre']} (solo quedan {stock_disp}). "
+                f"Se ajustó tu cantidad a {stock_disp}.",
+            )
+        lista.append(entry)
+
+    request.session['carrito_solicitud'] = lista
+    request.session.modified = True
+    return lista
+
+
+def _inicializar_datos_demo(request):
+    """Inicializa el préstamo de demostración en sesión si no existe."""
+    if 'prestamos_activos_demo' not in request.session:
+        request.session['prestamos_activos_demo'] = [
+            {
+                'folio': 'PREST-501',
+                'boleta': getattr(request.user, 'boleta_credencial', '2022640001'),
+                'equipos': 'Tarjeta de Desarrollo ESP32 NodeMCU (MIC-ESP32-003)',
+                'articulos': [
+                    {
+                        'id': 3,
+                        'id_unico': 'MIC-ESP32-003',
+                        'nombre': 'Tarjeta de Desarrollo ESP32 NodeMCU',
+                    },
+                ],
+                'hora_limite': 'Hoy, 14:30 hrs',
+                'estatus': 'ACTIVO',
+                'semaforo': 'amarillo',
+            }
+        ]
 
 
 def _generar_comprobante_pdf(solicitud, fecha_prestamo, fecha_limite, nombre):
@@ -462,14 +509,39 @@ def vista_carrito(request):
 
         if accion == 'actualizar_cantidad':
             item_id = str(request.POST.get('item_id'))
-            nueva_cant = max(1, int(request.POST.get('cantidad', 1)))
+            try:
+                nueva_cant = int(request.POST.get('cantidad', 1))
+            except (TypeError, ValueError):
+                nueva_cant = 1
+
+            if nueva_cant < 1:
+                nueva_cant = 1
+
             for item in carrito:
                 if str(item['id']) == item_id:
-                    item['cantidad'] = nueva_cant
+                    stock_disp = item.get('stock_disponible', 0)
+                    if stock_disp <= 0:
+                        item['cantidad'] = 0
+                        messages.error(
+                            request,
+                            f"No hay piezas suficientes disponibles de {item['nombre']}.",
+                        )
+                        break
+
+                    if nueva_cant > stock_disp:
+                        item['cantidad'] = stock_disp
+                        messages.error(
+                            request,
+                            f"No hay piezas suficientes de {item['nombre']}: solo hay "
+                            f"{stock_disp} pieza(s) disponible(s). Se dejó en {stock_disp}.",
+                        )
+                    else:
+                        item['cantidad'] = nueva_cant
+                        messages.success(request, 'Cantidad actualizada en tu carrito.')
                     break
+
             request.session['carrito_solicitud'] = carrito
             request.session.modified = True
-            messages.success(request, 'Cantidad actualizada en tu carrito.')
             return redirect('reservas:carrito')
 
         elif accion == 'eliminar_item':
@@ -493,8 +565,11 @@ def vista_carrito(request):
             bloque = request.POST.get('bloque_horario', '').strip()
             acepto = request.POST.get('acepto_reglamento') == 'on'
 
-            if not carrito:
-                messages.error(request, 'Tu carrito está vacío. Agrega equipos desde el catálogo.')
+            if not carrito or total_articulos <= 0:
+                messages.error(
+                    request,
+                    'Tu carrito está vacío o no hay piezas suficientes disponibles para reservar.'
+                )
                 return redirect('reservas:carrito')
 
             if not acepto:
@@ -508,22 +583,36 @@ def vista_carrito(request):
                 messages.error(request, str(e))
                 return redirect('reservas:carrito')
 
-            nueva_reserva = SolicitudPrestamo.objects.create(
-                alumno=request.user,
-                equipos=[
-                    {
-                        'id': item['id'],
-                        'id_unico': item['id_unico'],
-                        'nombre': item['nombre'],
-                        'categoria': item.get('categoria', 'General'),
-                        'especificaciones': item.get('especificaciones', ''),
-                        'cantidad': item['cantidad'],
-                    }
-                    for item in carrito
-                ],
-                fecha=fecha_obj,
-                bloque=bloque,
-            )
+            stock_actual = _stock_disponible_por_nombre()
+            for item in carrito:
+                disponibles = stock_actual.get(item['nombre'], 0)
+                if item['cantidad'] <= 0 or item['cantidad'] > disponibles:
+                    messages.error(
+                        request,
+                        f"No hay piezas suficientes de {item['nombre']} para confirmar la reserva "
+                        f"(solicitaste {item['cantidad']} y solo hay {disponibles} disponible(s))."
+                    )
+                    return redirect('reservas:carrito')
+
+            with transaction.atomic():
+                nueva_reserva = SolicitudPrestamo.objects.create(
+                    alumno=request.user,
+                    equipos=[
+                        {
+                            'id': item['id'],
+                            'id_unico': item['id_unico'],
+                            'nombre': item['nombre'],
+                            'categoria': item.get('categoria', 'General'),
+                            'especificaciones': item.get('especificaciones', ''),
+                            'cantidad': item['cantidad'],
+                        }
+                        for item in carrito
+                        if item['cantidad'] > 0
+                    ],
+                    fecha=fecha_obj,
+                    bloque=bloque,
+                )
+
             request.session['carrito_solicitud'] = []
             request.session.modified = True
             messages.success(
