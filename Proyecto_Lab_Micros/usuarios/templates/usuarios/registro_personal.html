@@ -8,6 +8,21 @@
         max-width: 500px;
         border-top: 4px solid #6a1b29 !important;
     }
+    .aviso-obligatorios {
+        background-color: #fdf6f7;
+        border-left: 4px solid #6a1b29;
+        color: #4a121c;
+        font-size: 0.92rem;
+        font-weight: 600;
+        padding: 0.65rem 0.9rem;
+        border-radius: 0.25rem;
+        margin-bottom: 1.1rem;
+    }
+    .asterisco-obligatorio {
+        color: #dc3545;
+        font-weight: 700;
+        margin-left: 0.2rem;
+    }
     .card-alta-personal form p {
         margin-bottom: 1rem;
     }
@@ -30,7 +45,10 @@
     }
     .card-alta-personal form ul.errorlist {
         color: #dc3545;
-        font-weight: 500;
+        font-weight: 600;
+        list-style: none;
+        padding-left: 0;
+        margin-top: 0.25rem;
     }
 
     @media (max-width: 768px) {
@@ -79,10 +97,37 @@
 {% block content %}
 <div class="container card-alta-personal px-3 mt-3 mt-sm-4 mb-5">
     <div class="card shadow p-3 p-sm-4">
-        <h4 class="text-center mb-3" style="color: #6a1b29;">Registrar Personal Operativo</h4>
-        <form method="post" novalidate>
+        <h4 class="text-center mb-2" style="color: #6a1b29;">Registrar Personal Operativo</h4>
+        <div class="aviso-obligatorios">
+            Todos los campos son obligatorios (<span class="asterisco-obligatorio">*</span>). Si algún campo queda vacío o repetido, se indicará aquí sin borrar lo que ya escribiste.
+        </div>
+
+        {% if form.non_field_errors %}
+            <div class="alert alert-danger py-2">
+                {{ form.non_field_errors }}
+            </div>
+        {% endif %}
+
+        <form method="post" novalidate autocomplete="off">
             {% csrf_token %}
-            {{ form.as_p }}
+            {% for field in form %}
+                <p>
+                    <label for="{{ field.id_for_label }}">
+                        {{ field.label }}<span class="asterisco-obligatorio">*</span>
+                    </label>
+                    {{ field }}
+                    {% if field.help_text %}
+                        <span class="helptext">{{ field.help_text }}</span>
+                    {% endif %}
+                    {% if field.errors %}
+                        <ul class="errorlist">
+                            {% for error in field.errors %}
+                                <li>{{ error }}</li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                </p>
+            {% endfor %}
             <button type="submit" class="btn btn-guinda w-100 mt-3">Guardar Personal</button>
         </form>
         <div class="text-center mt-3">
