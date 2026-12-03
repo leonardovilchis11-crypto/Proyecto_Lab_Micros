@@ -146,18 +146,47 @@ def _sincronizar_inventario_prestamos():
         estatus=SolicitudPrestamo.Estatus.ATENDIDA,
     )
     estados = {}
+    prestamos_por_nombre = {}
+
     for solicitud in solicitudes:
         for equipo in solicitud.equipos:
+            if not isinstance(equipo, dict):
+                continue
+            id_unico = equipo.get('id_unico')
+            nombre = equipo.get('nombre', '')
+            try:
+                cantidad = max(1, int(equipo.get('cantidad', 1)))
+            except (TypeError, ValueError):
+                cantidad = 1
+
             if equipo.get('prestamo_activo') and equipo.get('devuelto'):
-                estados[equipo.get('id_unico')] = equipo.get(
-                    'estatus_devolucion', 'DISPONIBLE'
-                )
+                if id_unico:
+                    estados[id_unico] = equipo.get('estatus_devolucion', 'DISPONIBLE')
             elif equipo.get('prestamo_activo'):
-                estados[equipo.get('id_unico')] = 'PRESTADO'
+                if id_unico:
+                    estados[id_unico] = 'PRESTADO'
+                if nombre:
+                    prestamos_por_nombre[nombre] = prestamos_por_nombre.get(nombre, 0) + cantidad
 
     for unidad in INVENTARIO_ITEMS:
+        if unidad.get('estatus') == 'BAJA_DEFINITIVA':
+            continue
         if unidad['id_unico'] in estados:
             unidad['estatus'] = estados[unidad['id_unico']]
+
+    for nombre, total_prestados in prestamos_por_nombre.items():
+        unidades_modelo = [
+            u for u in INVENTARIO_ITEMS
+            if u.get('nombre') == nombre and u.get('estatus') != 'BAJA_DEFINITIVA'
+        ]
+        ya_prestadas = sum(1 for u in unidades_modelo if u.get('estatus') == 'PRESTADO')
+        faltan_prestar = max(0, total_prestados - ya_prestadas)
+        for u in unidades_modelo:
+            if faltan_prestar <= 0:
+                break
+            if u.get('estatus') == 'DISPONIBLE':
+                u['estatus'] = 'PRESTADO'
+                faltan_prestar -= 1
 
 
 def _stock_disponible_por_nombre():
@@ -166,7 +195,7 @@ def _stock_disponible_por_nombre():
     conteo = {}
     for unidad in INVENTARIO_ITEMS:
         nombre = unidad.get('nombre', '')
-        if not nombre:
+        if not nombre or unidad.get('estatus') == 'BAJA_DEFINITIVA':
             continue
         conteo.setdefault(nombre, 0)
         if unidad.get('estatus') == 'DISPONIBLE':
@@ -774,6 +803,57 @@ def vista_fuera_horario(request):
 # VISTA EXCLUSIVA PARA LABORATORISTA / ADMINISTRADOR (VENTANILLA)
 # ==============================================================================
 
+def _unidades_preseleccionadas_para_solicitud(solicitud):
+    """Devuelve IDs de piezas DISPONIBLES respetando la cantidad solicitada por artículo."""
+    _sincronizar_inventario_prestamos()
+    requeridos = {}
+    for item in solicitud.equipos:
+        if not isinstance(item, dict):
+            continue
+        nombre = item.get('nombre', '')
+        try:
+            cantidad = int(item.get('cantidad', 1))
+        except (TypeError, ValueError):
+            cantidad = 0
+        if nombre and cantidad > 0:
+            requeridos[nombre] = requeridos.get(nombre, 0) + cantidad
+
+    seleccion_ids = []
+    for nombre, cantidad_req in requeridos.items():
+        restantes = cantidad_req
+        id_preferido = next(
+            (
+                item.get('id_unico') for item in solicitud.equipos
+                if isinstance(item, dict) and item.get('nombre') == nombre and item.get('id_unico')
+            ),
+            None,
+        )
+        for unidad in INVENTARIO_ITEMS:
+            if restantes <= 0:
+                break
+            if (
+                unidad.get('nombre') == nombre
+                and unidad.get('estatus') == 'DISPONIBLE'
+                and unidad.get('id_unico') == id_preferido
+                and str(unidad['id']) not in seleccion_ids
+            ):
+                seleccion_ids.append(str(unidad['id']))
+                restantes -= 1
+
+        for unidad in INVENTARIO_ITEMS:
+            if restantes <= 0:
+                break
+            if (
+                unidad.get('nombre') == nombre
+                and unidad.get('estatus') == 'DISPONIBLE'
+                and str(unidad['id']) not in seleccion_ids
+            ):
+                seleccion_ids.append(str(unidad['id']))
+                restantes -= 1
+
+    return seleccion_ids
+
+
 @login_required
 def vista_registrar_prestamo(request):
     """Asistente de tres pasos para validar, seleccionar y entregar equipo."""
@@ -796,18 +876,7 @@ def vista_registrar_prestamo(request):
         ):
             messages.error(request, 'La solicitud seleccionada ya no está pendiente de atención.')
             return redirect('reservas:bandeja_solicitudes')
-        _sincronizar_inventario_prestamos()
-        codigos_solicitados = {
-            item.get('id_unico')
-            for item in solicitud_inicial.equipos
-            if item.get('id_unico')
-        }
-        ids_preseleccionados = [
-            str(unidad['id'])
-            for unidad in INVENTARIO_ITEMS
-            if unidad['id_unico'] in codigos_solicitados
-            and unidad['estatus'] == 'DISPONIBLE'
-        ]
+        ids_preseleccionados = _unidades_preseleccionadas_para_solicitud(solicitud_inicial)
         flujo = {
             'alumno_id': solicitud_inicial.alumno_id,
             'boleta': solicitud_inicial.alumno.boleta_credencial,
@@ -874,6 +943,8 @@ def vista_registrar_prestamo(request):
                     if flujo.get('folio') == folio and flujo.get('alumno_id') == alumno.id
                     else []
                 )
+                if not equipo_ids_previos and solicitud:
+                    equipo_ids_previos = _unidades_preseleccionadas_para_solicitud(solicitud)
                 flujo = {
                     'alumno_id': alumno.id,
                     'boleta': alumno.boleta_credencial,
@@ -1002,6 +1073,7 @@ def vista_registrar_prestamo(request):
                 for unidad in unidades:
                     unidad['estatus'] = 'PRESTADO'
                     unidad['observaciones'] = f'Prestado en {solicitud.folio}'
+                _sincronizar_inventario_prestamos()
 
                 request.session.pop(session_key, None)
                 messages.success(request, f'Préstamo {solicitud.folio} registrado correctamente.')
