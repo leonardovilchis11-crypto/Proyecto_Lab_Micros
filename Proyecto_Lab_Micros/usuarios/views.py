@@ -1,26 +1,46 @@
+import logging
+
+from django.contrib import messages
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.decorators import login_required, user_passes_test
-from django.http import JsonResponse
+from django.contrib.auth.tokens import default_token_generator
+from django.conf import settings
+from django.core.mail import send_mail
 from django.db.models import Q
-from django.shortcuts import render, redirect, get_object_or_404
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils.encoding import force_bytes
+from django.utils.http import urlsafe_base64_encode
 from django.views.decorators.http import require_POST
-from .models import Usuario
+
+from inventario.views import INVENTARIO_ITEMS
+from reservas.models import Adeudo, SolicitudPrestamo
+from reservas.services import (
+    obtener_alertas_prestamo,
+    obtener_prestamos_vencidos,
+    sincronizar_adeudos,
+)
 from .forms import (
+    EditarUsuarioForm,
     LoginForm,
     RegistroAlumnoForm,
-    RegistroPersonalForm,
     RegistroLaboratoristaPublicoForm,
-    EditarUsuarioForm,
+    RegistroPersonalForm,
 )
-from django.contrib.auth.tokens import default_token_generator
-from django.utils.http import urlsafe_base64_encode
-from django.utils.encoding import force_bytes
-from django.core.mail import send_mail
-from django.conf import settings
-from django.contrib import messages
-from reservas.models import Adeudo, SolicitudPrestamo
-from reservas.services import sincronizar_adeudos
+from .models import Usuario
+
+logger = logging.getLogger(__name__)
+
+
+def _iterar_equipos(solicitud):
+    """Itera de forma segura sobre los equipos almacenados en una solicitud."""
+    equipos = getattr(solicitud, 'equipos', None)
+    if isinstance(equipos, list):
+        return [item for item in equipos if isinstance(item, dict)]
+    if isinstance(equipos, dict):
+        return [equipos]
+    return []
 
 
 def login_view(request):
@@ -59,7 +79,7 @@ def registrar_alumno(request):
 
 @login_required
 def mi_cuenta(request):
-    usuario = Usuario.objects.get(pk=request.user.pk)
+    usuario = get_object_or_404(Usuario, pk=request.user.pk)
 
     if usuario.rol == Usuario.Rol.ALUMNO:
         sincronizar_adeudos(alumno=usuario)
@@ -76,8 +96,8 @@ def _estado_bloqueo_usuario(usuario_objetivo):
             alumno=usuario_objetivo,
             estatus=SolicitudPrestamo.Estatus.ATENDIDA,
         )
-        for equipo in (solicitud.equipos or [])
-        if isinstance(equipo, dict) and equipo.get('prestamo_activo') and not equipo.get('devuelto')
+        for equipo in _iterar_equipos(solicitud)
+        if equipo.get('prestamo_activo') and not equipo.get('devuelto')
     )
 
     adeudos_activos = Adeudo.objects.filter(
@@ -104,16 +124,15 @@ def _estado_bloqueo_usuario(usuario_objetivo):
 @user_passes_test(lambda u: u.rol == Usuario.Rol.ADMINISTRADOR)
 def padron_usuarios(request):
     query = request.GET.get('q', '').strip()
+    usuarios_qs = Usuario.objects.all()
     if query:
-        usuarios_qs = Usuario.objects.filter(
+        usuarios_qs = usuarios_qs.filter(
             Q(first_name__icontains=query)
             | Q(last_name__icontains=query)
             | Q(boleta_credencial__icontains=query)
         )
-    else:
-        usuarios_qs = Usuario.objects.all()
 
-    usuarios = list(usuarios_qs)
+    usuarios = list(usuarios_qs.order_by('boleta_credencial', 'id'))
     for u in usuarios:
         if u.pk == request.user.pk:
             u.puede_eliminarse = False
@@ -182,36 +201,29 @@ def dashboard(request):
     loan_alerts = []
     admin_summary = None
     if request.user.rol == Usuario.Rol.ALUMNO:
-        from reservas.services import obtener_alertas_prestamo, sincronizar_adeudos
-
         sincronizar_adeudos(alumno=request.user)
         loan_alerts = obtener_alertas_prestamo(request.user)
     elif request.user.rol in (
         Usuario.Rol.ADMINISTRADOR,
         Usuario.Rol.LABORATORISTA,
     ):
-        from reservas.models import SolicitudPrestamo
-        from reservas.services import obtener_prestamos_vencidos
-        from inventario.views import INVENTARIO_ITEMS
-
         if request.user.rol == Usuario.Rol.ADMINISTRADOR:
-            from reservas.services import sincronizar_adeudos
-
             sincronizar_adeudos()
+
         prestamos_activos = 0
         solicitudes_activas = SolicitudPrestamo.objects.filter(
             estatus=SolicitudPrestamo.Estatus.ATENDIDA,
         )
         for solicitud in solicitudes_activas:
             prestamos_activos += sum(
-                1 for equipo in solicitud.equipos
-                if isinstance(equipo, dict)
-                and equipo.get('prestamo_activo')
-                and not equipo.get('devuelto')
+                1 for equipo in _iterar_equipos(solicitud)
+                if equipo.get('prestamo_activo') and not equipo.get('devuelto')
             )
+
+        vencidos = obtener_prestamos_vencidos() or []
         admin_summary = {
             'prestamos_activos': prestamos_activos,
-            'prestamos_vencidos': len(obtener_prestamos_vencidos()),
+            'prestamos_vencidos': len(vencidos),
             'solicitudes_pendientes': SolicitudPrestamo.objects.filter(
                 estatus__in=(
                     SolicitudPrestamo.Estatus.CONFIRMADA,
@@ -220,7 +232,7 @@ def dashboard(request):
             ).count(),
             'equipos_mantenimiento': sum(
                 1 for equipo in INVENTARIO_ITEMS
-                if equipo.get('estatus') == 'MANTENIMIENTO'
+                if isinstance(equipo, dict) and equipo.get('estatus') == 'MANTENIMIENTO'
             ),
         }
 
@@ -281,24 +293,28 @@ def solicitar_recuperacion_clave(request):
 
         if usuario:
             destino = usuario.correo_institucional or usuario.email
-            uid = urlsafe_base64_encode(force_bytes(usuario.pk))
-            token = default_token_generator.make_token(usuario)
-            ruta = reverse('password_reset_confirm', kwargs={'uidb64': uid, 'token': token})
-            enlace = request.build_absolute_uri(ruta)
+            if destino:
+                uid = urlsafe_base64_encode(force_bytes(usuario.pk))
+                token = default_token_generator.make_token(usuario)
+                ruta = reverse('password_reset_confirm', kwargs={'uidb64': uid, 'token': token})
+                enlace = request.build_absolute_uri(ruta)
 
-            send_mail(
-                subject='[ESIME Culhuacán] Restablecimiento de contraseña',
-                message=(
-                    f'Hola {usuario.first_name or usuario.boleta_credencial},\n\n'
-                    f'Para crear una nueva contraseña en el Sistema del Laboratorio de Microprocesadores, '
-                    f'entra al siguiente enlace:\n\n{enlace}\n\n'
-                    f'Si no solicitaste este cambio, ignora este mensaje.\n\n'
-                    f'Atentamente,\nLaboratorio de Microprocesadores — ESIME Culhuacán'
-                ),
-                from_email=settings.DEFAULT_FROM_EMAIL,
-                recipient_list=[destino],
-                fail_silently=False,
-            )
+                try:
+                    send_mail(
+                        subject='[ESIME Culhuacán] Restablecimiento de contraseña',
+                        message=(
+                            f'Hola {usuario.first_name or usuario.boleta_credencial},\n\n'
+                            f'Para crear una nueva contraseña en el Sistema del Laboratorio de Microprocesadores, '
+                            f'entra al siguiente enlace:\n\n{enlace}\n\n'
+                            f'Si no solicitaste este cambio, ignora este mensaje.\n\n'
+                            f'Atentamente,\nLaboratorio de Microprocesadores — ESIME Culhuacán'
+                        ),
+                        from_email=settings.DEFAULT_FROM_EMAIL,
+                        recipient_list=[destino],
+                        fail_silently=False,
+                    )
+                except Exception:
+                    logger.exception("Error al enviar correo de recuperación a %s", destino)
 
         return redirect('password_reset_done')
 

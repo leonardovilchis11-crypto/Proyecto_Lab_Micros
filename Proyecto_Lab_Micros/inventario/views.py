@@ -97,11 +97,16 @@ ETIQUETAS_ESTATUS = {
     'BAJA_DEFINITIVA': 'Dado de baja',
 }
 
+ESTADOS_OPERATIVOS_VALIDOS = {'DISPONIBLE', 'MANTENIMIENTO', 'DANADO', 'PRESTADO'}
+
 
 def _preparar_item_vista(item):
     copia = dict(item)
-    copia['estatus_display'] = ETIQUETAS_ESTATUS.get(item['estatus'], item['estatus'])
-    copia['dado_de_baja'] = item['estatus'] == 'BAJA_DEFINITIVA'
+    copia.setdefault('estatus', 'DISPONIBLE')
+    copia.setdefault('observaciones', '')
+    copia.setdefault('motivo_baja', '')
+    copia['estatus_display'] = ETIQUETAS_ESTATUS.get(copia['estatus'], copia['estatus'])
+    copia['dado_de_baja'] = copia['estatus'] == 'BAJA_DEFINITIVA'
     return copia
 
 
@@ -116,23 +121,23 @@ def gestion_inventario(request):
     materiales = [
         _preparar_item_vista(m)
         for m in INVENTARIO_ITEMS
-        if incluir_bajas or m['estatus'] != 'BAJA_DEFINITIVA'
+        if incluir_bajas or m.get('estatus') != 'BAJA_DEFINITIVA'
     ]
 
     if query:
         q_low = query.lower()
         materiales = [
             m for m in materiales
-            if q_low in m['nombre'].lower()
-            or q_low in m['id_unico'].lower()
-            or q_low in m['estante'].lower()
-            or q_low in m['cajon'].lower()
+            if q_low in (m.get('nombre') or '').lower()
+            or q_low in (m.get('id_unico') or '').lower()
+            or q_low in (m.get('estante') or '').lower()
+            or q_low in (m.get('cajon') or '').lower()
             or q_low in (m.get('motivo_baja') or '').lower()
         ]
     if categoria:
-        materiales = [m for m in materiales if m['categoria'] == categoria]
+        materiales = [m for m in materiales if m.get('categoria') == categoria]
     if estatus:
-        materiales = [m for m in materiales if m['estatus'] == estatus]
+        materiales = [m for m in materiales if m.get('estatus') == estatus]
 
     campos_orden = ('id_unico', 'nombre', 'categoria', 'ubicacion', 'estatus')
     orden = request.GET.get('orden', 'id_unico')
@@ -142,11 +147,11 @@ def gestion_inventario(request):
     if direccion not in ('asc', 'desc'):
         direccion = 'asc'
     claves_orden = {
-        'id_unico': lambda item: item['id_unico'].lower(),
-        'nombre': lambda item: item['nombre'].lower(),
-        'categoria': lambda item: item['categoria'].lower(),
-        'ubicacion': lambda item: (item['estante'] + item['cajon']).lower(),
-        'estatus': lambda item: item['estatus_display'].lower(),
+        'id_unico': lambda item: (item.get('id_unico') or '').lower(),
+        'nombre': lambda item: (item.get('nombre') or '').lower(),
+        'categoria': lambda item: (item.get('categoria') or '').lower(),
+        'ubicacion': lambda item: ((item.get('estante') or '') + (item.get('cajon') or '')).lower(),
+        'estatus': lambda item: (item.get('estatus_display') or '').lower(),
     }
     materiales.sort(key=claves_orden[orden], reverse=direccion == 'desc')
     total_registros = len(materiales)
@@ -247,48 +252,69 @@ def nuevo_material(request):
 
 # Pantalla 18 (Parte B): Edición de Ubicación, Cambio de Mantenimiento a Disponible y Baja Definitiva (Req. 2.2, 5.2, 5.2.1, 4.1.1)
 def editar_material(request, item_id):
-    material = next((m for m in INVENTARIO_ITEMS if m['id'] == item_id), None)
+    material = next((m for m in INVENTARIO_ITEMS if m.get('id') == item_id), None)
     if not material:
         return redirect('inventario:gestion')
 
+    material.setdefault('estatus', 'DISPONIBLE')
+    material.setdefault('observaciones', '')
+    material.setdefault('motivo_baja', '')
+
     error_msg = None
     if request.method == 'POST':
-        accion = request.POST.get('tipo_accion', 'ubicacion')
+        if material.get('estatus') == 'BAJA_DEFINITIVA':
+            error_msg = (
+                f"El equipo {material.get('id_unico', '')} ya cuenta con Baja Definitiva "
+                f"({material.get('motivo_baja') or 'No especificado'}) y no admite modificaciones."
+            )
+        else:
+            accion = request.POST.get('tipo_accion', 'ubicacion').strip()
 
-        # 1) Modificar ubicación física (Estante y Cajón - Req. 2.2)
-        if accion == 'ubicacion':
-            estante = request.POST.get('estante', '').strip()
-            cajon = request.POST.get('cajon', '').strip()
-            if estante and cajon:
-                material['estante'] = estante
-                material['cajon'] = cajon
-                request.session['mensaje_exito'] = f"Ubicación de {material['id_unico']} actualizada a {estante}, {cajon}."
-                return redirect('inventario:gestion')
-            else:
+            # 1) Modificar ubicación física (Estante y Cajón - Req. 2.2)
+            if accion == 'ubicacion':
+                estante = request.POST.get('estante', '').strip()
+                cajon = request.POST.get('cajon', '').strip()
+                if estante and cajon:
+                    material['estante'] = estante
+                    material['cajon'] = cajon
+                    request.session['mensaje_exito'] = (
+                        f"Ubicación de {material['id_unico']} actualizada a {estante}, {cajon}."
+                    )
+                    return redirect('inventario:gestion')
                 error_msg = "Debes especificar tanto el número de estante como el número de cajón."
 
-        # 2) Cambiar de En Mantenimiento / Dañado a Disponible o viceversa (Req. 5.2.1)
-        elif accion == 'estatus':
-            nuevo_estatus = request.POST.get('nuevo_estatus', '').strip()
-            observacion = request.POST.get('observaciones', '').strip()
-            if not observacion:
-                error_msg = "Es obligatorio registrar una observación técnica al cambiar el estatus del equipo."
-            else:
-                material['estatus'] = nuevo_estatus
-                material['observaciones'] = observacion
-                request.session['mensaje_exito'] = f"Estatus del equipo {material['id_unico']} actualizado correctamente."
-                return redirect('inventario:gestion')
+            # 2) Cambiar de En Mantenimiento / Dañado a Disponible o viceversa (Req. 5.2.1)
+            elif accion == 'estatus':
+                nuevo_estatus = request.POST.get('nuevo_estatus', '').strip()
+                observacion = request.POST.get('observaciones', '').strip()
+                if nuevo_estatus not in ESTADOS_OPERATIVOS_VALIDOS:
+                    error_msg = "Debes seleccionar un estatus operativo válido."
+                elif not observacion:
+                    error_msg = "Es obligatorio registrar una observación técnica al cambiar el estatus del equipo."
+                else:
+                    material['estatus'] = nuevo_estatus
+                    material['observaciones'] = observacion
+                    request.session['mensaje_exito'] = (
+                        f"Estatus del equipo {material['id_unico']} actualizado correctamente."
+                    )
+                    return redirect('inventario:gestion')
 
-        # 3) Dar de Baja Definitiva con motivo obligatorio (Req. 5.2 y 5.2.1)
-        elif accion == 'baja':
-            motivo = request.POST.get('motivo_baja', '').strip()
-            if not motivo:
-                error_msg = "Debes seleccionar obligatoriamente un motivo de baja del menú desplegable."
+            # 3) Dar de Baja Definitiva con motivo obligatorio (Req. 5.2 y 5.2.1)
+            elif accion == 'baja':
+                motivo = request.POST.get('motivo_baja', '').strip()
+                if not motivo:
+                    error_msg = "Debes seleccionar obligatoriamente un motivo de baja del menú desplegable."
+                else:
+                    material['estatus'] = 'BAJA_DEFINITIVA'
+                    material['motivo_baja'] = motivo
+                    request.session['mensaje_exito'] = (
+                        f"El equipo {material['id_unico']} fue dado de Baja Definitiva ({motivo}). "
+                        "Se conserva en el inventario para auditoría."
+                    )
+                    return redirect('inventario:gestion')
+
             else:
-                material['estatus'] = 'BAJA_DEFINITIVA'
-                material['motivo_baja'] = motivo
-                request.session['mensaje_exito'] = f"El equipo {material['id_unico']} fue dado de Baja Definitiva ({motivo}). Se conserva en el inventario para auditoría."
-                return redirect('inventario:gestion')
+                error_msg = "La acción solicitada no es válida."
 
     return render(request, 'inventario/editar_material.html', {
         'material': _preparar_item_vista(material),
