@@ -68,41 +68,36 @@ def mi_cuenta(request):
     return render(request, 'usuarios/mi_cuenta.html', {'usuario': usuario})
 
 
-def _motivos_bloqueo_eliminacion(usuario_objetivo):
-    """Verifica préstamos activos y adeudos registrados (Req. 1.5 y 1.5.1)."""
-    if getattr(usuario_objetivo, 'rol', None) != Usuario.Rol.ALUMNO:
-        return []
-
-    sincronizar_adeudos(alumno=usuario_objetivo)
-    motivos = []
-
-    adeudos_activos = Adeudo.objects.filter(
-        alumno=usuario_objetivo,
-        estatus=Adeudo.Estatus.ACTIVO,
-    ).count()
-    if adeudos_activos:
-        motivos.append(f"tiene {adeudos_activos} adeudo(s) activo(s) pendiente(s) de liquidar")
-
-    adeudos_historicos = Adeudo.objects.filter(alumno=usuario_objetivo).count()
-    if adeudos_historicos and not adeudos_activos:
-        motivos.append(f"cuenta con {adeudos_historicos} adeudo(s) registrado(s) en su historial de auditoría")
-
+def _estado_bloqueo_usuario(usuario_objetivo):
+    """Determina si el perfil puede eliminarse y el mensaje exacto de bloqueo."""
     prestamos_activos = sum(
         1
         for solicitud in SolicitudPrestamo.objects.filter(
             alumno=usuario_objetivo,
             estatus=SolicitudPrestamo.Estatus.ATENDIDA,
         )
-        for equipo in solicitud.equipos
+        for equipo in (solicitud.equipos or [])
         if isinstance(equipo, dict) and equipo.get('prestamo_activo') and not equipo.get('devuelto')
     )
-    if prestamos_activos:
-        motivos.append(f"tiene {prestamos_activos} equipo(s) en préstamo activo sin devolver")
 
-    if usuario_objetivo.estatus == Usuario.Estatus.SANCIONADO and not motivos:
-        motivos.append("su cuenta presenta estatus Sancionado")
+    adeudos_activos = Adeudo.objects.filter(
+        alumno=usuario_objetivo,
+        estatus=Adeudo.Estatus.ACTIVO,
+    ).count()
 
-    return motivos
+    estatus_str = str(getattr(usuario_objetivo, 'estatus', '') or '').upper()
+    esta_sancionado = (estatus_str == Usuario.Estatus.SANCIONADO) or ('SANCIONADO' in estatus_str)
+    tiene_prestamo_activo = (
+        prestamos_activos > 0
+        or ('PRESTAMO' in estatus_str.replace('É', 'E'))
+        or adeudos_activos > 0
+    )
+
+    if esta_sancionado:
+        return False, "No se puede eliminar porque no se ha devuelto el material."
+    if tiene_prestamo_activo:
+        return False, "No se puede eliminar porque tiene préstamo activo."
+    return True, ""
 
 
 @login_required
@@ -124,13 +119,9 @@ def padron_usuarios(request):
             u.puede_eliminarse = False
             u.motivo_bloqueo = "No puedes eliminar tu propia cuenta de Administrador activa."
         else:
-            motivos = _motivos_bloqueo_eliminacion(u)
-            u.puede_eliminarse = len(motivos) == 0
-            u.motivo_bloqueo = (
-                "No se puede eliminar ya que cuenta con adeudos (" + " y ".join(motivos) + ")."
-                if motivos
-                else ""
-            )
+            puede, motivo = _estado_bloqueo_usuario(u)
+            u.puede_eliminarse = puede
+            u.motivo_bloqueo = motivo
 
     return render(request, 'usuarios/padron_usuarios.html', {'usuarios': usuarios, 'query': query})
 
@@ -170,13 +161,10 @@ def eliminar_usuario(request, user_id):
             'mensaje': 'No puedes eliminar tu propia cuenta de Administrador activa.'
         })
 
-    motivos = _motivos_bloqueo_eliminacion(usuario_a_eliminar)
-    if motivos:
+    puede, motivo = _estado_bloqueo_usuario(usuario_a_eliminar)
+    if not puede:
         return render(request, 'usuarios/error_eliminacion.html', {
-            'mensaje': (
-                f'No es posible eliminar al usuario {usuario_a_eliminar.boleta_credencial} '
-                f'porque {" y ".join(motivos)}. Regulariza su situación antes de darlo de baja.'
-            )
+            'mensaje': motivo
         })
 
     if request.method == 'POST':
@@ -335,5 +323,4 @@ def registrar_laboratorista_publico(request):
     else:
         form = RegistroLaboratoristaPublicoForm()
     return render(request, 'usuarios/registro_laboratorista.html', {'form': form})
-
 
