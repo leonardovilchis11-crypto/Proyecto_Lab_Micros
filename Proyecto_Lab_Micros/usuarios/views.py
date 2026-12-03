@@ -1,10 +1,10 @@
 import logging
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.decorators import login_required, user_passes_test
 from django.contrib.auth.tokens import default_token_generator
-from django.conf import settings
 from django.core.mail import send_mail
 from django.db.models import Q
 from django.http import JsonResponse
@@ -41,6 +41,15 @@ def _iterar_equipos(solicitud):
     if isinstance(equipos, dict):
         return [equipos]
     return []
+
+
+def _etiqueta_usuario(usuario):
+    """Obtiene un nombre legible del usuario sin depender de propiedades opcionales."""
+    nombre_prop = getattr(usuario, 'nombre_completo', None)
+    if nombre_prop:
+        return nombre_prop
+    nombre_completo = f"{getattr(usuario, 'first_name', '')} {getattr(usuario, 'last_name', '')}".strip()
+    return nombre_completo or getattr(usuario, 'username', '') or getattr(usuario, 'boleta_credencial', '')
 
 
 def login_view(request):
@@ -142,7 +151,15 @@ def padron_usuarios(request):
             u.puede_eliminarse = puede
             u.motivo_bloqueo = motivo
 
-    return render(request, 'usuarios/padron_usuarios.html', {'usuarios': usuarios, 'query': query})
+    return render(
+        request,
+        'usuarios/padron_usuarios.html',
+        {
+            'usuarios': usuarios,
+            'query': query,
+            'usuario': request.user,
+        },
+    )
 
 
 @login_required
@@ -157,16 +174,21 @@ def editar_usuario(request, user_id):
             usuario_editado = form.save()
             messages.success(
                 request,
-                f"Los datos de {usuario_editado.nombre_completo} ({usuario_editado.boleta_credencial}) fueron actualizados.",
+                f"Los datos de {_etiqueta_usuario(usuario_editado)} ({usuario_editado.boleta_credencial}) fueron actualizados.",
             )
             return redirect('padron_usuarios')
     else:
         form = EditarUsuarioForm(instance=usuario_objetivo)
 
-    return render(request, 'usuarios/editar_usuario.html', {
-        'form': form,
-        'usuario_objetivo': usuario_objetivo,
-    })
+    return render(
+        request,
+        'usuarios/editar_usuario.html',
+        {
+            'form': form,
+            'usuario_objetivo': usuario_objetivo,
+            'usuario': request.user,
+        },
+    )
 
 
 @login_required
@@ -176,15 +198,25 @@ def eliminar_usuario(request, user_id):
     usuario_a_eliminar = get_object_or_404(Usuario, id=user_id)
 
     if usuario_a_eliminar == request.user:
-        return render(request, 'usuarios/error_eliminacion.html', {
-            'mensaje': 'No puedes eliminar tu propia cuenta de Administrador activa.'
-        })
+        return render(
+            request,
+            'usuarios/error_eliminacion.html',
+            {
+                'mensaje': 'No puedes eliminar tu propia cuenta de Administrador activa.',
+                'usuario': request.user,
+            },
+        )
 
     puede, motivo = _estado_bloqueo_usuario(usuario_a_eliminar)
     if not puede:
-        return render(request, 'usuarios/error_eliminacion.html', {
-            'mensaje': motivo
-        })
+        return render(
+            request,
+            'usuarios/error_eliminacion.html',
+            {
+                'mensaje': motivo,
+                'usuario': request.user,
+            },
+        )
 
     if request.method == 'POST':
         boleta = usuario_a_eliminar.boleta_credencial
@@ -192,7 +224,14 @@ def eliminar_usuario(request, user_id):
         messages.success(request, f'El usuario {boleta} fue eliminado correctamente del padrón.')
         return redirect('padron_usuarios')
 
-    return render(request, 'usuarios/eliminar_usuario.html', {'usuario_objetivo': usuario_a_eliminar})
+    return render(
+        request,
+        'usuarios/eliminar_usuario.html',
+        {
+            'usuario_objetivo': usuario_a_eliminar,
+            'usuario': request.user,
+        },
+    )
 
 
 @login_required
@@ -236,11 +275,15 @@ def dashboard(request):
             ),
         }
 
-    return render(request, 'usuarios/dashboard.html', {
-        'usuario': request.user,
-        'loan_alerts': loan_alerts,
-        'admin_summary': admin_summary,
-    })
+    return render(
+        request,
+        'usuarios/dashboard.html',
+        {
+            'usuario': request.user,
+            'loan_alerts': loan_alerts,
+            'admin_summary': admin_summary,
+        },
+    )
 
 
 @require_POST
@@ -268,16 +311,25 @@ def registrar_personal(request):
         form = RegistroPersonalForm(request.POST)
         if form.is_valid():
             personal = form.save(commit=False)
+            if not getattr(personal, 'rol', None):
+                personal.rol = form.cleaned_data.get('rol') or Usuario.Rol.LABORATORISTA
             personal.set_password(form.cleaned_data['password'])
             personal.save()
             messages.success(
                 request,
-                f"Personal operativo {personal.nombre_completo} ({personal.boleta_credencial}) registrado correctamente.",
+                f"Personal operativo {_etiqueta_usuario(personal)} ({personal.boleta_credencial}) registrado correctamente.",
             )
             return redirect('padron_usuarios')
     else:
         form = RegistroPersonalForm()
-    return render(request, 'usuarios/registro_personal.html', {'form': form})
+    return render(
+        request,
+        'usuarios/registro_personal.html',
+        {
+            'form': form,
+            'usuario': request.user,
+        },
+    )
 
 
 def solicitar_recuperacion_clave(request):
