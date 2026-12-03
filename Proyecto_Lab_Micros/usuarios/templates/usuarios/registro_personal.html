@@ -113,7 +113,11 @@
             {% for field in form %}
                 <p>
                     <label for="{{ field.id_for_label }}">
-                        {{ field.label }}<span class="asterisco-obligatorio">*</span>
+                        {% if field.label == "Boleta / Credencial" or field.name == "boleta" %}
+                            Número de empleado / credencial
+                        {% else %}
+                            {{ field.label }}
+                        {% endif %}<span class="asterisco-obligatorio">*</span>
                     </label>
                     {{ field }}
                     {% if field.help_text %}
@@ -140,4 +144,5 @@
 {% block extra_js %}
     {% include "shared/session_timeout.html" %}
 {% endblock %}
+
 
