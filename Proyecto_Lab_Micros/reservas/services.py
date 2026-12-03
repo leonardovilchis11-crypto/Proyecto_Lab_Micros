@@ -6,9 +6,9 @@ from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
 
-from .models import Adeudo, HistorialAdeudo, SolicitudPrestamo
 from usuarios.models import Usuario
 
+from .models import Adeudo, HistorialAdeudo, SolicitudPrestamo
 
 logger = logging.getLogger(__name__)
 _SMTP_CONFIGURATION_WARNING_EMITTED = False
