@@ -52,10 +52,21 @@
         <span class="navbar-brand mb-0 h1 text-white">
             ESIME Culhuacán — Mi Cuenta ({{ usuario.get_rol_display }})
         </span>
-        <form action="{% url 'logout' %}" method="post" class="d-inline">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-outline-light btn-sm">Cerrar Sesión</button>
-        </form>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            {% if usuario.rol == 'ALUMNO' %}
+                <a href="{% url 'reservas:carrito' %}" class="btn btn-light btn-sm fw-semibold d-inline-flex align-items-center gap-1" title="Ir al carrito de solicitudes">
+                    <span aria-hidden="true">🛒</span>
+                    <span>Carrito</span>
+                    <span class="badge rounded-pill text-bg-dark">
+                        {{ request.session.carrito_solicitud|length|default:0 }}
+                    </span>
+                </a>
+            {% endif %}
+            <form action="{% url 'logout' %}" method="post" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-outline-light btn-sm">Cerrar Sesión</button>
+            </form>
+        </div>
     </nav>
 
     <div class="container mt-4" style="max-width: 600px;">
@@ -99,3 +110,4 @@
     {% include "shared/session_timeout.html" %}
 </body>
 </html>
+
