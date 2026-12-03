@@ -1,13 +1,24 @@
 from django.shortcuts import render, redirect
 from inventario.views import INVENTARIO_ITEMS, CATEGORIAS_SISTEMA
+from reservas.views import _sincronizar_inventario_prestamos
 
 
 def _contar_carrito(carrito):
     return sum(int(item.get('cantidad', 1)) for item in carrito)
 
 
+def _unidades_disponibles_modelo(nombre_equipo):
+    """Cuenta exactamente las piezas con estatus DISPONIBLE (las que aparecen en verde)."""
+    _sincronizar_inventario_prestamos()
+    return sum(
+        1 for m in INVENTARIO_ITEMS
+        if m.get('nombre') == nombre_equipo and m.get('estatus') == 'DISPONIBLE'
+    )
+
+
 # Pantalla 4: Catálogo de equipos con filtros en tiempo real y semáforo (Req. 2.0, 2.0.1, 2.3)
 def vista_catalogo(request):
+    _sincronizar_inventario_prestamos()
     query = request.GET.get('q', '').strip()
     categoria = request.GET.get('categoria', '').strip()
     disponibilidad = request.GET.get('disponibilidad', '').strip()
@@ -82,7 +93,11 @@ def vista_catalogo(request):
 
 # Ficha de Detalle del Equipo (Req. 2.0.2)
 def detalle_equipo(request, item_id):
-    equipo_base = next((m for m in INVENTARIO_ITEMS if m['id'] == item_id and m['estatus'] != 'BAJA_DEFINITIVA'), None)
+    _sincronizar_inventario_prestamos()
+    equipo_base = next(
+        (m for m in INVENTARIO_ITEMS if m['id'] == item_id and m['estatus'] != 'BAJA_DEFINITIVA'),
+        None,
+    )
     if not equipo_base:
         return redirect('catalogo:lista')
 
@@ -113,25 +128,63 @@ def detalle_equipo(request, item_id):
 
 
 def agregar_al_carrito(request, item_id):
-    equipo = next((m for m in INVENTARIO_ITEMS if m['id'] == item_id), None)
-    if equipo and equipo['estatus'] == 'DISPONIBLE':
-        carrito = request.session.get('carrito_solicitud', [])
-        existente = next((i for i in carrito if str(i.get('id')) == str(equipo['id'])), None)
-        if existente:
-            existente['cantidad'] = int(existente.get('cantidad', 1)) + 1
-            existente.setdefault('categoria', equipo.get('categoria', 'General'))
-            existente.setdefault('especificaciones', equipo.get('especificaciones', ''))
-        else:
-            carrito.append({
-                'id': equipo['id'],
-                'id_unico': equipo['id_unico'],
-                'nombre': equipo['nombre'],
-                'categoria': equipo.get('categoria', 'General'),
-                'especificaciones': equipo.get('especificaciones', ''),
-                'cantidad': 1,
-            })
-        request.session['carrito_solicitud'] = carrito
-        request.session.modified = True
-        request.session['mensaje_catalogo'] = f"Se agregó '{equipo['nombre']} ({equipo['id_unico']})' a tu carrito de solicitud."
+    _sincronizar_inventario_prestamos()
+    equipo = next(
+        (m for m in INVENTARIO_ITEMS if m['id'] == item_id and m['estatus'] != 'BAJA_DEFINITIVA'),
+        None,
+    )
+    if not equipo:
+        return redirect('catalogo:lista')
+
+    disponibles = _unidades_disponibles_modelo(equipo['nombre'])
+    if disponibles <= 0:
+        request.session['mensaje_catalogo'] = (
+            f"No hay piezas suficientes disponibles de '{equipo['nombre']}' en este momento."
+        )
+        return redirect('catalogo:lista')
+
+    carrito = request.session.get('carrito_solicitud', [])
+    cantidad_actual_modelo = sum(
+        int(i.get('cantidad', 1))
+        for i in carrito
+        if i.get('nombre') == equipo['nombre'] or str(i.get('id')) == str(equipo['id'])
+    )
+
+    if cantidad_actual_modelo + 1 > disponibles:
+        request.session['mensaje_catalogo'] = (
+            f"No hay piezas suficientes de '{equipo['nombre']}': solo hay {disponibles} "
+            f"unidad(es) disponible(s) y ya tienes {cantidad_actual_modelo} en tu carrito."
+        )
+        return redirect('catalogo:lista')
+
+    existente = next(
+        (i for i in carrito if i.get('nombre') == equipo['nombre'] or str(i.get('id')) == str(equipo['id'])),
+        None,
+    )
+    if existente:
+        existente['cantidad'] = cantidad_actual_modelo + 1
+        existente['stock_disponible'] = disponibles
+        existente.setdefault('categoria', equipo.get('categoria', 'General'))
+        existente.setdefault('especificaciones', equipo.get('especificaciones', ''))
+    else:
+        unidad_disponible = next(
+            (m for m in INVENTARIO_ITEMS if m['nombre'] == equipo['nombre'] and m['estatus'] == 'DISPONIBLE'),
+            equipo,
+        )
+        carrito.append({
+            'id': unidad_disponible['id'],
+            'id_unico': unidad_disponible['id_unico'],
+            'nombre': unidad_disponible['nombre'],
+            'categoria': unidad_disponible.get('categoria', 'General'),
+            'especificaciones': unidad_disponible.get('especificaciones', ''),
+            'cantidad': 1,
+            'stock_disponible': disponibles,
+        })
+
+    request.session['carrito_solicitud'] = carrito
+    request.session.modified = True
+    request.session['mensaje_catalogo'] = (
+        f"Se agregó '{equipo['nombre']}' a tu carrito ({cantidad_actual_modelo + 1}/{disponibles} disponibles)."
+    )
     return redirect('catalogo:lista')
 
