@@ -1,0 +1,119 @@
+{% with perfil=request.user.rol|default:usuario.rol %}
+<!-- Barra de navegación principal fija por perfil -->
+<nav class="navbar navbar-expand-lg navbar-custom fixed-top px-2 px-xl-3 py-2 shadow-sm">
+    <div class="container-fluid">
+        <a class="navbar-brand text-white fw-bold me-2" href="{% url 'dashboard' %}">
+            ESIME Culhuacán — Panel Principal
+        </a>
+        <button class="navbar-toggler border-light" type="button" data-bs-toggle="collapse"
+                data-bs-target="#menuPrincipal" aria-controls="menuPrincipal"
+                aria-expanded="false" aria-label="Abrir navegación">
+            <span class="navbar-toggler-icon" style="filter: invert(1);"></span>
+        </button>
+
+        <div class="collapse navbar-collapse" id="menuPrincipal">
+            <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-1 gap-0 flex-lg-nowrap">
+                {% if perfil == 'ALUMNO' %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"
+                           href="{% url 'dashboard' %}">Inicio</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'lista' %}active{% endif %}"
+                           href="{% url 'catalogo:lista' %}">Catálogo</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'carrito' %}active{% endif %}"
+                           href="{% url 'reservas:carrito' %}">Carrito</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'mis_reservas' %}active{% endif %}"
+                           href="{% url 'reservas:mis_reservas' %}">Mis reservas</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'historial_prestamos' %}active{% endif %}"
+                           href="{% url 'reservas:historial_prestamos' %}">Historial de préstamos</a>
+                    </li>
+                {% elif perfil == 'LABORATORISTA' or perfil == 'ADMINISTRADOR' %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}"
+                           href="{% url 'dashboard' %}">Inicio</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'bandeja_solicitudes' %}active{% endif %}"
+                           href="{% url 'reservas:bandeja_solicitudes' %}">Solicitudes</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'registrar_prestamo' %}active{% endif %}"
+                           href="{% url 'reservas:registrar_prestamo' %}">Registrar préstamo</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'reporte_prestamos' %}active{% endif %}"
+                           href="{% url 'reservas:reporte_prestamos' %}">Reporte de préstamos</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'historial_prestamos' %}active{% endif %}"
+                           href="{% url 'reservas:historial_prestamos' %}">Historial de préstamos</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'reportes_mensuales' %}active{% endif %}"
+                           href="{% url 'reservas:reportes_mensuales' %}">Reportes mensuales</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'devoluciones' %}active{% endif %}"
+                           href="{% url 'reservas:devoluciones' %}">Devoluciones</a>
+                    </li>
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'gestion' %}active{% endif %}"
+                           href="{% url 'inventario:gestion' %}">Inventario</a>
+                    </li>
+                    {% if perfil == 'ADMINISTRADOR' %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'adeudos' %}active{% endif %}"
+                               href="{% url 'reservas:adeudos' %}">Adeudos</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'padron_usuarios' %}active{% endif %}"
+                               href="{% url 'padron_usuarios' %}">Usuarios</a>
+                        </li>
+                    {% endif %}
+                    <li class="nav-item">
+                        <a class="nav-link {% if request.resolver_match.url_name == 'mi_cuenta' %}active{% endif %}"
+                           href="{% url 'mi_cuenta' %}">Mi cuenta</a>
+                    </li>
+                {% endif %}
+            </ul>
+
+            <!-- Carrito fijo, nombre + perfil arriba a la derecha y Cerrar Sesión -->
+            <div class="d-flex flex-wrap flex-lg-nowrap align-items-center gap-1 gap-xl-2 mt-2 mt-lg-0 ms-lg-2">
+                {% if request.user.is_authenticated %}
+                    <a href="{% url 'reservas:carrito' %}"
+                       class="btn btn-light text-dark fw-semibold btn-sm d-inline-flex align-items-center gap-1 {% if request.resolver_match.url_name == 'carrito' %}active{% endif %}"
+                       title="Ir al carrito de solicitudes">
+                        <span>🛒 Carrito: {{ carrito_count|default:0 }} artículo(s)</span>
+                    </a>
+                    <span class="text-white user-greeting">
+                        Hola, <strong>{{ request.user.first_name|default:request.user.boleta_credencial }}</strong>
+                        ({{ request.user.get_rol_display }})
+                    </span>
+                {% elif usuario %}
+                    <a href="{% url 'reservas:carrito' %}"
+                       class="btn btn-light text-dark fw-semibold btn-sm d-inline-flex align-items-center gap-1 {% if request.resolver_match.url_name == 'carrito' %}active{% endif %}"
+                       title="Ir al carrito de solicitudes">
+                        <span>🛒 Carrito: {{ carrito_count|default:0 }} artículo(s)</span>
+                    </a>
+                    <span class="text-white user-greeting">
+                        Hola, <strong>{{ usuario.first_name|default:usuario.boleta_credencial }}</strong>
+                        ({{ usuario.get_rol_display }})
+                    </span>
+                {% endif %}
+                <form action="{% url 'logout' %}" method="post" class="d-inline m-0">
+                    {% csrf_token %}
+                    <button type="submit" class="btn btn-outline-light btn-sm">Cerrar Sesión</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</nav>
+{% endwith %}
+
