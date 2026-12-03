@@ -60,7 +60,7 @@
                     </svg>
                     <span>Carrito</span>
                     <span class="badge bg-light text-dark">
-                        {{ carrito_count|default:request.session.carrito_solicitud|length }}
+                        {{ carrito_count|default:0 }}
                     </span>
                 </a>
             {% endif %}
@@ -112,3 +112,4 @@
     {% include "shared/session_timeout.html" %}
 </body>
 </html>
+
