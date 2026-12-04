@@ -33,9 +33,6 @@
         <div class="card card-form shadow-sm p-4 mb-4">
             <div class="d-flex justify-content-between align-items-center mb-3">
                 <h4 class="mb-0 text-success">¡Lote registrado! IDs únicos asignados automáticamente ({{ ids_generados|length }} unidades)</h4>
-                <button onclick="window.print()" class="btn btn-guinda no-print">
-                    🖨️ Imprimir / Descargar códigos de barras
-                </button>
             </div>
             <p class="text-muted small no-print">Cada unidad física recibió un identificador exclusivo para su rastreo individual en préstamos y devoluciones con lector óptico.</p>
             <div class="row g-3">
@@ -109,3 +106,4 @@
 {% block extra_js %}
     {% include "shared/session_timeout.html" %}
 {% endblock %}
+
