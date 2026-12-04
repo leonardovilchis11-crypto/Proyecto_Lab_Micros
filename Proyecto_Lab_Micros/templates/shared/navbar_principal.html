@@ -1,4 +1,4 @@
-{% with perfil=request.user.rol|default:usuario.rol %}
+{% with perfil=request.user.rol|default:'' %}
 <!-- Barra de navegación principal fija por perfil -->
 <nav class="navbar navbar-expand-lg navbar-custom fixed-top px-2 px-xl-3 py-2 shadow-sm">
     <div class="container-fluid">
@@ -95,16 +95,6 @@
                     <span class="text-white user-greeting">
                         Hola, <strong>{{ request.user.first_name|default:request.user.boleta_credencial }}</strong>
                         ({{ request.user.get_rol_display }})
-                    </span>
-                {% elif usuario %}
-                    <a href="{% url 'reservas:carrito' %}"
-                       class="btn btn-light text-dark fw-semibold btn-sm d-inline-flex align-items-center gap-1 {% if request.resolver_match.url_name == 'carrito' %}active{% endif %}"
-                       title="Ir al carrito de solicitudes">
-                        <span>🛒 Carrito: {{ carrito_count|default:0 }} artículo(s)</span>
-                    </a>
-                    <span class="text-white user-greeting">
-                        Hola, <strong>{{ usuario.first_name|default:usuario.boleta_credencial }}</strong>
-                        ({{ usuario.get_rol_display }})
                     </span>
                 {% endif %}
                 <form action="{% url 'logout' %}" method="post" class="d-inline m-0">
