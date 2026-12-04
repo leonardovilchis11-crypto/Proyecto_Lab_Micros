@@ -31,15 +31,209 @@
 (function () {
     const container = document.getElementById("notificaciones-admin");
     const endpoint = "{% url 'reservas:notificaciones_admin' %}";
+    const storageKey = "notif_descartadas_u_{{ request.user.pk|default:'anon' }}";
     let conocidas = null;
     let errorMostrado = false;
+
+    function obtenerDescartadas() {
+        try {
+            const raw = localStorage.getItem(storageKey);
+            const arr = raw ? JSON.parse(raw) : [];
+            return new Set(Array.isArray(arr) ? arr.map(String) : []);
+        } catch (err) {
+            return new Set();
+        }
+    }
+
+    function guardarDescartada(id) {
+        if (!id) return;
+        const setIds = obtenerDescartadas();
+        setIds.add(String(id));
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(Array.from(setIds).slice(-200)));
+        } catch (err) {
+            // Ignorar errores de almacenamiento del navegador
+        }
+    }
 
     function esAlertaCritica(mensaje) {
         const texto = (mensaje || "").toLowerCase();
         return texto.includes("bloqueado") || texto.includes("vencido") || texto.includes("adeudo");
     }
 
-    function mostrar(mensaje, error) {
+    function actualizarContadorCampanita() {
+        const bellContainer = document.getElementById("notifDropdownContainer");
+        if (!bellContainer) return;
+
+        const itemsLive = bellContainer.querySelectorAll("[data-live-notif-id]").length;
+        const headerBadge = bellContainer.querySelector(".dropdown-menu .badge");
+        const btnBadge = bellContainer.querySelector("#notifDropdown .badge");
+
+        if (headerBadge) {
+            headerBadge.textContent = String(itemsLive);
+            headerBadge.className = "badge rounded-pill " + (itemsLive > 0 ? "bg-warning text-dark" : "bg-secondary");
+        }
+
+        if (itemsLive > 0) {
+            if (btnBadge) {
+                btnBadge.textContent = String(itemsLive);
+            } else {
+                const btn = bellContainer.querySelector("#notifDropdown");
+                if (btn) {
+                    const span = document.createElement("span");
+                    span.className = "position-absolute top-0 start-100 translate-middle badge rounded-pill bg-warning text-dark";
+                    span.textContent = String(itemsLive);
+                    btn.appendChild(span);
+                }
+            }
+        } else if (btnBadge) {
+            btnBadge.remove();
+        }
+
+        const menu = bellContainer.querySelector(".dropdown-menu");
+        if (menu) {
+            const emptyLi = menu.querySelector(".notif-live-empty");
+            if (itemsLive === 0 && !emptyLi) {
+                const li = document.createElement("li");
+                li.className = "dropdown-item-text small text-muted py-4 text-center notif-live-empty";
+                li.textContent = "No tienes notificaciones nuevas.";
+                menu.appendChild(li);
+            } else if (itemsLive > 0 && emptyLi) {
+                emptyLi.remove();
+            }
+        }
+    }
+
+    function eliminarNotificacionPorId(id) {
+        const idStr = String(id);
+        guardarDescartada(idStr);
+        const bellContainer = document.getElementById("notifDropdownContainer");
+        if (bellContainer) {
+            const item = bellContainer.querySelector('[data-live-notif-id="' + CSS.escape(idStr) + '"]');
+            if (item) item.remove();
+        }
+        actualizarContadorCampanita();
+    }
+
+    function limpiarTodasNotificaciones() {
+        const bellContainer = document.getElementById("notifDropdownContainer");
+        if (bellContainer) {
+            bellContainer.querySelectorAll("[data-live-notif-id]").forEach(function (el) {
+                guardarDescartada(el.getAttribute("data-live-notif-id"));
+                el.remove();
+            });
+        }
+        conocidas.forEach(function (id) {
+            guardarDescartada(id);
+        });
+        actualizarContadorCampanita();
+    }
+
+    function asegurarControlesCampanita() {
+        const bellContainer = document.getElementById("notifDropdownContainer");
+        if (!bellContainer) return;
+
+        const menu = bellContainer.querySelector(".dropdown-menu");
+        if (!menu) return;
+
+        const header = menu.querySelector("li.sticky-top");
+        if (header && !header.querySelector("#btnLimpiarNotifsLive")) {
+            const btnLimpiar = document.createElement("button");
+            btnLimpiar.type = "button";
+            btnLimpiar.id = "btnLimpiarNotifsLive";
+            btnLimpiar.className = "btn btn-link btn-sm text-decoration-none p-0 ms-2 fw-semibold";
+            btnLimpiar.style.color = "#6a1b29";
+            btnLimpiar.textContent = "Limpiar";
+            btnLimpiar.addEventListener("click", function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                limpiarTodasNotificaciones();
+            });
+
+            const rightBox = document.createElement("div");
+            rightBox.className = "d-flex align-items-center gap-2";
+            const existingBadge = header.querySelector(".badge");
+            if (existingBadge) rightBox.appendChild(existingBadge);
+            rightBox.appendChild(btnLimpiar);
+            header.appendChild(rightBox);
+        }
+
+        const oldEmpty = menu.querySelector(".notif-empty-state");
+        if (oldEmpty && oldEmpty.closest("li")) {
+            oldEmpty.closest("li").remove();
+        }
+    }
+
+    function agregarACampanita(evento) {
+        const bellContainer = document.getElementById("notifDropdownContainer");
+        if (!bellContainer) return;
+        asegurarControlesCampanita();
+
+        const idStr = String(evento.id);
+        if (bellContainer.querySelector('[data-live-notif-id="' + CSS.escape(idStr) + '"]')) {
+            return;
+        }
+
+        const menu = bellContainer.querySelector(".dropdown-menu");
+        if (!menu) return;
+
+        const esCritica = esAlertaCritica(evento.mensaje);
+        const li = document.createElement("li");
+        li.className = "border-bottom";
+        li.setAttribute("data-live-notif-id", idStr);
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "dropdown-item-text px-3 py-2 bg-warning-subtle bg-opacity-25";
+        wrapper.style.whiteSpace = "normal";
+
+        const topRow = document.createElement("div");
+        topRow.className = "d-flex justify-content-between align-items-center gap-2 mb-1";
+
+        const titulo = document.createElement("span");
+        titulo.className = "fw-semibold small text-dark";
+        titulo.textContent = esCritica ? "Alerta operativa" : "Nueva notificación";
+
+        const acciones = document.createElement("div");
+        acciones.className = "d-flex align-items-center gap-1";
+
+        const badge = document.createElement("span");
+        badge.className = "badge text-bg-" + (esCritica ? "danger" : "info");
+        badge.textContent = esCritica ? "alerta" : "nuevo";
+
+        const btnEliminar = document.createElement("button");
+        btnEliminar.type = "button";
+        btnEliminar.className = "btn btn-sm btn-link text-muted p-0 px-1 text-decoration-none";
+        btnEliminar.title = "Eliminar notificación";
+        btnEliminar.setAttribute("aria-label", "Eliminar notificación");
+        btnEliminar.textContent = "×";
+        btnEliminar.addEventListener("click", function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            eliminarNotificacionPorId(idStr);
+        });
+
+        acciones.append(badge, btnEliminar);
+        topRow.append(titulo, acciones);
+
+        const msgDiv = document.createElement("div");
+        msgDiv.className = "notif-mensaje small text-secondary";
+        msgDiv.textContent = evento.mensaje;
+
+        wrapper.append(topRow, msgDiv);
+        li.appendChild(wrapper);
+
+        const header = menu.querySelector("li.sticky-top");
+        if (header && header.nextSibling) {
+            menu.insertBefore(li, header.nextSibling);
+        } else {
+            menu.appendChild(li);
+        }
+
+        actualizarContadorCampanita();
+    }
+
+    function mostrarToast(mensaje, error) {
+        if (!container) return;
         const toast = document.createElement("div");
         const esCritica = Boolean(error) || esAlertaCritica(mensaje);
         toast.className = "alert " + (esCritica ? "alert-danger" : "alert-info") + " alert-dismissible fade show notificacion-admin";
@@ -58,32 +252,43 @@
 
     async function consultar() {
         try {
+            asegurarControlesCampanita();
             const respuesta = await fetch(endpoint, {
                 headers: { "X-Requested-With": "XMLHttpRequest" },
                 cache: "no-store"
             });
             if (!respuesta.ok) throw new Error("HTTP " + respuesta.status);
             const datos = await respuesta.json();
-            const actuales = new Map(datos.eventos.map(function (evento) {
-                return [evento.id, evento];
-            }));
+            const descartadas = obtenerDescartadas();
 
-            if (conocidas !== null) {
-                actuales.forEach(function (evento, id) {
-                    if (!conocidas.has(id)) mostrar(evento.mensaje, false);
-                });
-            }
+            const actuales = new Map();
+            (datos.eventos || []).forEach(function (evento) {
+                const idStr = String(evento.id);
+                if (!descartadas.has(idStr)) {
+                    actuales.set(idStr, evento);
+                }
+            });
+
+            actuales.forEach(function (evento) {
+                agregarACampanita(evento);
+                if (conocidas !== null && !conocidas.has(String(evento.id))) {
+                    mostrarToast(evento.mensaje, false);
+                }
+            });
+
             conocidas = new Set(actuales.keys());
+            actualizarContadorCampanita();
             errorMostrado = false;
         } catch (error) {
-            console.error("No se pudieron consultar las notificaciones administrativas.", error);
+            console.error("No se pudieron consultar las notificaciones operativas.", error);
             if (!errorMostrado) {
-                mostrar("No se pudieron actualizar las notificaciones en vivo.", true);
+                mostrarToast("No se pudieron actualizar las notificaciones en vivo.", true);
                 errorMostrado = true;
             }
         }
     }
 
+    document.addEventListener("DOMContentLoaded", asegurarControlesCampanita);
     consultar();
     window.setInterval(consultar, 15000);
 })();

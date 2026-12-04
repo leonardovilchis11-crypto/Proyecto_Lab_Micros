@@ -108,5 +108,9 @@
         </div>
     </div>
 </nav>
+
+{% if request.user.is_authenticated and perfil == 'LABORATORISTA' or perfil == 'ADMINISTRADOR' %}
+    {% include "reservas/admin_notifications.html" %}
+{% endif %}
 {% endwith %}
 
