@@ -103,7 +103,7 @@
         }
     </style>
 </head>
-<body>
+<body class="{% if usuario.rol == 'ALUMNO' %}fixed-brand-layout{% endif %}">
     {% include "shared/brand_logos.html" %}
     {% include "shared/navbar_principal.html" %}
 

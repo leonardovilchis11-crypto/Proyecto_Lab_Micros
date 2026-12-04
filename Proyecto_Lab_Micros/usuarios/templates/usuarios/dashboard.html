@@ -133,7 +133,7 @@
         }
     </style>
 </head>
-<body class="bg-light">
+<body class="bg-light{% if usuario.rol == 'ALUMNO' %} fixed-brand-layout{% endif %}">
     {% include "shared/brand_logos.html" %}
     {% include "shared/navbar_principal.html" %}
 
