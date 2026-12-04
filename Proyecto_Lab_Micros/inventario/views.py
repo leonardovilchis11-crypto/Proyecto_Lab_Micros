@@ -1,5 +1,5 @@
-from django.shortcuts import render, redirect
 from django.core.paginator import Paginator
+from django.shortcuts import redirect, render
 
 # Cumple Req. 2.4 (Escalabilidad >= 30 artículos individuales) y Req. 2.1 (ID único por pieza)
 INVENTARIO_ITEMS = [
@@ -115,7 +115,6 @@ def gestion_inventario(request):
     query = request.GET.get('q', '').strip()
     categoria = request.GET.get('categoria', '').strip()
     estatus = request.GET.get('estatus', '').strip()
-    # Por defecto incluimos las bajas definitivas dentro del inventario para trazabilidad en Admin y Laboratorista
     incluir_bajas = request.GET.get('bajas', '1') != '0'
 
     materiales = [
@@ -184,6 +183,7 @@ def gestion_inventario(request):
         'page_obj': page_obj,
         'query_params': query_params.urlencode(),
         'enlaces_orden': enlaces_orden,
+        'usuario': request.user,
     }
     return render(request, 'inventario/gestion_inventario.html', context)
 
@@ -247,6 +247,7 @@ def nuevo_material(request):
         'ids_generados': ids_generados,
         'error_msg': error_msg,
         'datos': datos_previos,
+        'usuario': request.user,
     })
 
 
@@ -319,5 +320,6 @@ def editar_material(request, item_id):
     return render(request, 'inventario/editar_material.html', {
         'material': _preparar_item_vista(material),
         'error_msg': error_msg,
+        'usuario': request.user,
     })
 

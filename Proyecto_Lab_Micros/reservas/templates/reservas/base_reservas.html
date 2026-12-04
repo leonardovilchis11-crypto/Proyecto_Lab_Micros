@@ -86,16 +86,16 @@
                             <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'dashboard' %}">Inicio</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'catalogo_equipos' %}active{% endif %}" href="{% url 'reservas:catalogo_equipos' %}">Catálogo</a>
+                            <a class="nav-link {% if request.resolver_match.url_name == 'lista' %}active{% endif %}" href="{% url 'catalogo:lista' %}">Catálogo</a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match.url_name == 'carrito' %}active{% endif %}" href="{% url 'reservas:carrito' %}">Carrito</a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match.url_name == 'mis_reservas' %}active{% endif %}" href="{% url 'reservas:mis_reservas' %}">Mis reservas y préstamos</a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match.url_name == 'historial_prestamos' %}active{% endif %}" href="{% url 'reservas:historial_prestamos' %}">Historial de préstamos</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'mis_adeudos' %}active{% endif %}" href="{% url 'reservas:mis_adeudos' %}">Mis adeudos</a>
                         </li>
                     {% else %}
                         <li class="nav-item">
@@ -108,7 +108,7 @@
                             <a class="nav-link {% if request.resolver_match.url_name == 'registrar_prestamo' %}active{% endif %}" href="{% url 'reservas:registrar_prestamo' %}">Registrar préstamo</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'reporte_prestamos_activos' %}active{% endif %}" href="{% url 'reservas:reporte_prestamos_activos' %}">Reporte de préstamos</a>
+                            <a class="nav-link {% if request.resolver_match.url_name == 'reporte_prestamos' %}active{% endif %}" href="{% url 'reservas:reporte_prestamos' %}">Reporte de préstamos</a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match.url_name == 'historial_prestamos' %}active{% endif %}" href="{% url 'reservas:historial_prestamos' %}">Historial de préstamos</a>
@@ -117,13 +117,13 @@
                             <a class="nav-link {% if request.resolver_match.url_name == 'reportes_mensuales' %}active{% endif %}" href="{% url 'reservas:reportes_mensuales' %}">Reportes mensuales</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'registrar_devolucion' %}active{% endif %}" href="{% url 'reservas:registrar_devolucion' %}">Devoluciones</a>
+                            <a class="nav-link {% if request.resolver_match.url_name == 'devoluciones' %}active{% endif %}" href="{% url 'reservas:devoluciones' %}">Devoluciones</a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match.url_name == 'gestion_inventario' %}active{% endif %}" href="{% url 'gestion_inventario' %}">Inventario</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'gestion_adeudos' %}active{% endif %}" href="{% url 'reservas:gestion_adeudos' %}">Adeudos</a>
+                            <a class="nav-link {% if request.resolver_match.url_name == 'adeudos' %}active{% endif %}" href="{% url 'reservas:adeudos' %}">Adeudos</a>
                         </li>
                         {% if request.user.rol == 'ADMINISTRADOR' %}
                             <li class="nav-item">
@@ -147,7 +147,7 @@
     </nav>
 
     <main class="container px-3 mt-3">
-        {% if request.resolver_match.url_name == 'catalogo_equipos' or request.resolver_match.url_name == 'mis_reservas' or request.resolver_match.url_name == 'historial_prestamos' or request.resolver_match.url_name == 'mis_adeudos' or request.resolver_match.url_name == 'bandeja_solicitudes' or request.resolver_match.url_name == 'registrar_prestamo' or request.resolver_match.url_name == 'reporte_prestamos_activos' or request.resolver_match.url_name == 'reportes_mensuales' or request.resolver_match.url_name == 'registrar_devolucion' or request.resolver_match.url_name == 'gestion_adeudos' %}
+        {% if request.resolver_match.url_name == 'lista' or request.resolver_match.url_name == 'carrito' or request.resolver_match.url_name == 'mis_reservas' or request.resolver_match.url_name == 'historial_prestamos' or request.resolver_match.url_name == 'bandeja_solicitudes' or request.resolver_match.url_name == 'registrar_prestamo' or request.resolver_match.url_name == 'reporte_prestamos' or request.resolver_match.url_name == 'reportes_mensuales' or request.resolver_match.url_name == 'devoluciones' or request.resolver_match.url_name == 'adeudos' %}
             {% include "shared/back_button.html" %}
         {% endif %}
 
