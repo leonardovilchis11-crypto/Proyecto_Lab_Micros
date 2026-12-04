@@ -785,6 +785,27 @@ class ReportesMensualesTests(TestCase):
         self.assertNotContains(response, 'not-a-monthly-report.pdf')
         self.assertContains(response, 'target="_blank" rel="noopener"')
 
+    def test_report_list_can_be_searched_by_filename_case_insensitively(self):
+        with TemporaryDirectory() as temp_dir:
+            carpeta = Path(temp_dir) / 'media' / 'reportes_mensuales'
+            carpeta.mkdir(parents=True)
+            (carpeta / 'Reporte_Inventario_2026-10.pdf').write_bytes(b'%PDF older')
+            (carpeta / 'Reporte_Inventario_2026-11.pdf').write_bytes(b'%PDF newer')
+
+            with override_settings(BASE_DIR=temp_dir):
+                response = self.client.get(
+                    reverse('reservas:reportes_mensuales'),
+                    {'q': 'reporte_inventario_2026-10'},
+                )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [reporte['periodo'] for reporte in response.context['reportes']],
+            ['2026-10'],
+        )
+        self.assertEqual(response.context['query'], 'reporte_inventario_2026-10')
+        self.assertNotContains(response, 'No hay reportes que coincidan con la búsqueda')
+
     def test_pdf_opens_inline_and_is_restricted_to_operators(self):
         contenido_pdf = b'%PDF-1.4 test report'
         nombre = 'Reporte_Inventario_2026-11.pdf'
