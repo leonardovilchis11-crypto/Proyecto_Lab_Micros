@@ -7,6 +7,40 @@
     <style>
         body { font-family: Arial, Helvetica, sans-serif; font-size: 15px; background-color: #f5f5f5; padding-top: 56px; padding-bottom: 60px; }
         .navbar-custom { background-color: #6a1b29; color: white; position: fixed; top: 0; width: 100%; z-index: 1030; }
+        .navbar-custom .navbar-brand {
+            font-size: 0.96rem;
+            white-space: nowrap;
+        }
+        .navbar-custom .nav-link {
+            color: rgba(255, 255, 255, 0.92);
+            border-radius: 6px;
+            padding: 5px 7px;
+            margin: 0;
+            text-decoration: none;
+            font-size: 0.8rem;
+            white-space: nowrap;
+            transition: background-color 0.2s;
+        }
+        .navbar-custom .nav-link:hover,
+        .navbar-custom .nav-link:focus {
+            color: #ffffff;
+            background-color: rgba(255, 255, 255, 0.16);
+        }
+        .navbar-custom .nav-link.active {
+            color: #ffffff;
+            font-weight: 600;
+            background-color: #4e121d;
+            border-bottom: 2px solid #ffffff;
+        }
+        .navbar-custom .user-greeting {
+            font-size: 0.78rem;
+            white-space: nowrap;
+        }
+        .navbar-custom .btn-sm {
+            font-size: 0.78rem;
+            padding: 4px 8px;
+            white-space: nowrap;
+        }
         .footer-custom { background-color: #333333; color: white; position: fixed; bottom: 0; width: 100%; z-index: 1030; }
         .logo-badge { background-color: #ffffff; color: #6a1b29; font-weight: 800; padding: 4px 10px; border-radius: 4px; margin-right: 10px; }
         .semaforo-verde { background-color: #198754; color: #fff; }
@@ -14,23 +48,39 @@
         .semaforo-rojo { background-color: #dc3545; color: #fff; }
         th.sortable { cursor: pointer; user-select: none; }
         th.sortable:hover { background-color: #4e121d !important; }
+
+        @media (max-width: 1440px) {
+            .navbar-custom .navbar-brand {
+                font-size: 0.88rem;
+            }
+            .navbar-custom .nav-link {
+                font-size: 0.75rem;
+                padding: 4px 6px;
+            }
+            .navbar-custom .user-greeting {
+                font-size: 0.74rem;
+            }
+        }
+
+        @media (max-width: 991px) {
+            .navbar-custom .nav-link,
+            .navbar-custom .user-greeting {
+                white-space: normal;
+                font-size: 0.95rem;
+                padding: 8px 10px;
+            }
+        }
     </style>
 </head>
 <body class="fixed-brand-layout">
     {% include "shared/brand_logos.html" %}
-    <nav class="navbar navbar-custom px-4 py-2 shadow-sm">
-        <div class="d-flex align-items-center">
-            <span class="navbar-brand mb-0 h1 text-white fs-5">Sistema de Préstamos — Gestión de Inventario (M2)</span>
-        </div>
-        {% include "shared/role_navigation.html" %}
-        <a href="{% url 'dashboard' %}" class="btn btn-outline-light btn-sm">Regresar al Panel Principal</a>
-    </nav>
+    {% include "shared/navbar_principal.html" %}
 
     <div class="container mt-4 mb-5">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
             <div>
                 <h2 class="mb-0" style="color: #6a1b29;">Control de Inventario Físico por Pieza Individual</h2>
-                <small class="text-muted">Total de unidades encontradas: <strong>{{ total_registros }}</strong></small>
+                <small class="text-muted">Total de unidades encontradas: <strong>{{ total_registros|default:0 }}</strong></small>
             </div>
             <a href="{% url 'inventario:nuevo' %}" class="btn text-white" style="background-color: #6a1b29;">+ Alta de Nuevos Materiales / Lotes</a>
         </div>
@@ -83,11 +133,11 @@
             <table class="table table-striped table-bordered align-middle mb-0" id="tablaInventario">
                 <thead class="table-dark" style="background-color: #6a1b29;">
                     <tr>
-                        <th><a class="text-white text-decoration-none" href="?{{ enlaces_orden.id_unico }}">ID Único ↕</a></th>
-                        <th><a class="text-white text-decoration-none" href="?{{ enlaces_orden.nombre }}">Descripción del Equipo / Material ↕</a></th>
-                        <th><a class="text-white text-decoration-none" href="?{{ enlaces_orden.categoria }}">Categoría ↕</a></th>
-                        <th><a class="text-white text-decoration-none" href="?{{ enlaces_orden.ubicacion }}">Ubicación (Estante / Cajón) ↕</a></th>
-                        <th><a class="text-white text-decoration-none" href="?{{ enlaces_orden.estatus }}">Semáforo de Estado ↕</a></th>
+                        <th><a class="text-white text-decoration-none" href="?{{ enlaces_orden.id_unico|urlencode }}">ID Único ↕</a></th>
+                        <th><a class="text-white text-decoration-none" href="?{{ enlaces_orden.nombre|urlencode }}">Descripción del Equipo / Material ↕</a></th>
+                        <th><a class="text-white text-decoration-none" href="?{{ enlaces_orden.categoria|urlencode }}">Categoría ↕</a></th>
+                        <th><a class="text-white text-decoration-none" href="?{{ enlaces_orden.ubicacion|urlencode }}">Ubicación (Estante / Cajón) ↕</a></th>
+                        <th><a class="text-white text-decoration-none" href="?{{ enlaces_orden.estatus|urlencode }}">Semáforo de Estado ↕</a></th>
                         <th>Acciones</th>
                     </tr>
                 </thead>
@@ -142,19 +192,19 @@
         {% if materiales %}
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3">
             <small class="text-muted">
-                Mostrando {{ page_obj.start_index }}–{{ page_obj.end_index }} de {{ total_registros }} unidades.
+                Mostrando {{ page_obj.start_index }}–{{ page_obj.end_index }} de {{ total_registros|default:0 }} unidades.
             </small>
             <nav aria-label="Paginación del inventario">
                 <ul class="pagination pagination-sm mb-0">
                     <li class="page-item {% if not page_obj.has_previous %}disabled{% endif %}">
                         {% if page_obj.has_previous %}
-                        <a class="page-link" href="?{% if query_params %}{{ query_params }}&{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
+                        <a class="page-link" href="?{% if query_params %}{{ query_params|urlencode }}&{% endif %}page={{ page_obj.previous_page_number }}">Anterior</a>
                         {% else %}<span class="page-link">Anterior</span>{% endif %}
                     </li>
                     <li class="page-item disabled"><span class="page-link">{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span></li>
                     <li class="page-item {% if not page_obj.has_next %}disabled{% endif %}">
                         {% if page_obj.has_next %}
-                        <a class="page-link" href="?{% if query_params %}{{ query_params }}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
+                        <a class="page-link" href="?{% if query_params %}{{ query_params|urlencode }}&{% endif %}page={{ page_obj.next_page_number }}">Siguiente</a>
                         {% else %}<span class="page-link">Siguiente</span>{% endif %}
                     </li>
                 </ul>

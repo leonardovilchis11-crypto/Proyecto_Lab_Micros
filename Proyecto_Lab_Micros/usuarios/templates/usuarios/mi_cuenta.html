@@ -15,6 +15,40 @@
             background-color: #6a1b29;
             color: white;
         }
+        .navbar-custom .navbar-brand {
+            font-size: 0.96rem;
+            white-space: nowrap;
+        }
+        .navbar-custom .nav-link {
+            color: rgba(255, 255, 255, 0.92);
+            border-radius: 6px;
+            padding: 5px 7px;
+            margin: 0;
+            text-decoration: none;
+            font-size: 0.8rem;
+            white-space: nowrap;
+            transition: background-color 0.2s;
+        }
+        .navbar-custom .nav-link:hover,
+        .navbar-custom .nav-link:focus {
+            color: #ffffff;
+            background-color: rgba(255, 255, 255, 0.16);
+        }
+        .navbar-custom .nav-link.active {
+            color: #ffffff;
+            font-weight: 600;
+            background-color: #4e121d;
+            border-bottom: 2px solid #ffffff;
+        }
+        .navbar-custom .user-greeting {
+            font-size: 0.78rem;
+            white-space: nowrap;
+        }
+        .navbar-custom .btn-sm {
+            font-size: 0.78rem;
+            padding: 4px 8px;
+            white-space: nowrap;
+        }
         .footer-custom {
             background-color: #333;
             color: white;
@@ -23,6 +57,29 @@
             width: 100%;
             z-index: 100;
         }
+
+        @media (max-width: 1440px) {
+            .navbar-custom .navbar-brand {
+                font-size: 0.88rem;
+            }
+            .navbar-custom .nav-link {
+                font-size: 0.75rem;
+                padding: 4px 6px;
+            }
+            .navbar-custom .user-greeting {
+                font-size: 0.74rem;
+            }
+        }
+
+        @media (max-width: 991px) {
+            .navbar-custom .nav-link,
+            .navbar-custom .user-greeting {
+                white-space: normal;
+                font-size: 0.95rem;
+                padding: 8px 10px;
+            }
+        }
+
         @media (max-width: 768px) {
             body {
                 font-size: 16px;
@@ -48,28 +105,7 @@
 </head>
 <body>
     {% include "shared/brand_logos.html" %}
-    <nav class="navbar navbar-custom px-3 px-md-4 py-2">
-        <span class="navbar-brand mb-0 h1 text-white">
-            ESIME Culhuacán — Mi Cuenta ({{ usuario.get_rol_display }})
-        </span>
-        <div class="d-flex align-items-center gap-2">
-            {% if usuario.rol == 'ALUMNO' %}
-                <a href="{% url 'reservas:carrito' %}" class="btn btn-outline-light btn-sm d-inline-flex align-items-center gap-1">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-                        <path d="M0 1.5A.5.5 0 0 1 .5 1H2a.5.5 0 0 1 .485.379L2.89 3H14.5a.5.5 0 0 1 .491.592l-1.5 8A.5.5 0 0 1 13 12H4a.5.5 0 0 1-.491-.408L2.01 3.607 1.61 2H.5a.5.5 0 0 1-.5-.5M3.102 4l1.313 7h8.17l1.313-7zM5 12a2 2 0 1 0 0 4 2 2 0 0 0 0-4m7 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4m-7 1a1 1 0 1 1 0 2 1 1 0 0 1 0-2m7 0a1 1 0 1 1 0 2 1 1 0 0 1 0-2"/>
-                    </svg>
-                    <span>Carrito</span>
-                    <span class="badge bg-light text-dark">
-                        {{ carrito_count|default:0 }}
-                    </span>
-                </a>
-            {% endif %}
-            <form action="{% url 'logout' %}" method="post" class="d-inline">
-                {% csrf_token %}
-                <button type="submit" class="btn btn-outline-light btn-sm">Cerrar Sesión</button>
-            </form>
-        </div>
-    </nav>
+    {% include "shared/navbar_principal.html" %}
 
     <div class="container mt-4" style="max-width: 600px;">
         <a href="{% url 'dashboard' %}" class="btn btn-secondary btn-sm">← Volver al Panel Principal</a>
@@ -87,7 +123,7 @@
                 </li>
                 <li class="list-group-item"><strong>Correo Institucional:</strong> {{ usuario.correo_institucional|default:usuario.email|default:"No registrado" }}</li>
                 <li class="list-group-item"><strong>Rol en el Sistema:</strong> <span class="badge bg-secondary">{{ usuario.get_rol_display }}</span></li>
-                <li class="list-group-item"><strong>Estatus Actual:</strong> 
+                <li class="list-group-item"><strong>Estatus Actual:</strong>
                     <span class="badge {% if usuario.estatus == 'ACTIVO' %}bg-success{% elif usuario.estatus == 'SANCIONADO' %}bg-danger{% else %}bg-warning{% endif %}">
                         {{ usuario.get_estatus_display }}
                     </span>

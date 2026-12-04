@@ -1,5 +1,6 @@
 from reservas.models import Adeudo, SolicitudPrestamo
 from reservas.services import obtener_alertas_prestamo, obtener_prestamos_vencidos
+from reservas.views import obtener_intentos_bloqueados_recientes
 
 
 def notificaciones_interfaz(request):
@@ -8,8 +9,9 @@ def notificaciones_interfaz(request):
 
     notifs = []
     usuario = request.user
+    rol = getattr(usuario, 'rol', None)
 
-    if getattr(usuario, 'rol', None) == 'ALUMNO':
+    if rol == 'ALUMNO':
         for alerta in obtener_alertas_prestamo(usuario):
             notifs.append({
                 'titulo': 'Aviso de préstamo',
@@ -36,6 +38,21 @@ def notificaciones_interfaz(request):
                 'tipo': 'info',
             })
     else:
+        if rol == 'ADMINISTRADOR':
+            for intento in obtener_intentos_bloqueados_recientes(limite=5):
+                if intento.get('texto_directo'):
+                    mensaje = intento['texto_directo']
+                else:
+                    mensaje = (
+                        f"{intento.get('alumno')} ({intento.get('boleta')}) intentó solicitar "
+                        f"material teniendo {intento.get('motivo')} ({intento.get('hora')})."
+                    )
+                notifs.append({
+                    'titulo': 'Intento bloqueado (Req. 3.1)',
+                    'mensaje': mensaje,
+                    'tipo': 'danger',
+                })
+
         vencidos = len(obtener_prestamos_vencidos())
         if vencidos:
             notifs.append({

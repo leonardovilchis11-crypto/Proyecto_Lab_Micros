@@ -8,6 +8,7 @@ from xml.sax.saxutils import escape
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q, Value
@@ -34,6 +35,79 @@ from .services import (
     obtener_prestamos_vencidos,
     sincronizar_adeudos,
 )
+
+CACHE_KEY_INTENTOS_BLOQUEADOS = 'alertas_intento_prestamo_bloqueado'
+PREFIJO_INTENTO_BLOQUEADO = 'INTENTO_PRESTAMO_BLOQUEADO:'
+
+
+def _registrar_intento_bloqueado(alumno, motivo_texto, ahora):
+    """Guarda el intento bloqueado en caché y, si existe adeudo, en HistorialAdeudo."""
+    nombre_alumno = _nombre_usuario(alumno)
+    boleta = alumno.boleta_credencial
+    hora_texto = ahora.strftime('%d/%m/%Y %H:%M')
+    evento_id = f"bloqueo:{alumno.pk}:{ahora.strftime('%Y%m%d%H%M%S%f')}"
+
+    entrada = {
+        'id': evento_id,
+        'alumno': nombre_alumno,
+        'boleta': boleta,
+        'motivo': motivo_texto,
+        'hora': hora_texto,
+    }
+
+    alertas_admin = list(cache.get(CACHE_KEY_INTENTOS_BLOQUEADOS, []))
+    alertas_admin.insert(0, entrada)
+    cache.set(CACHE_KEY_INTENTOS_BLOQUEADOS, alertas_admin[:25], timeout=86400)
+
+    adeudo_ref = Adeudo.objects.filter(alumno=alumno).order_by('-creado_en').first()
+    if adeudo_ref:
+        HistorialAdeudo.objects.create(
+            adeudo=adeudo_ref,
+            actor=alumno,
+            accion=HistorialAdeudo.Accion.ACTUALIZADO,
+            detalle=(
+                f"{PREFIJO_INTENTO_BLOQUEADO} {nombre_alumno} ({boleta}) intentó "
+                f"solicitar material teniendo {motivo_texto} ({hora_texto})."
+            ),
+        )
+
+
+def obtener_intentos_bloqueados_recientes(limite=25):
+    """Recupera intentos bloqueados desde caché y desde HistorialAdeudo persistente."""
+    eventos_por_id = {}
+
+    for intento in cache.get(CACHE_KEY_INTENTOS_BLOQUEADOS, []):
+        if not isinstance(intento, dict):
+            continue
+        evento_id = intento.get('id') or f"bloqueo:{intento.get('boleta')}:{intento.get('hora')}"
+        eventos_por_id[evento_id] = {
+            'id': evento_id,
+            'alumno': intento.get('alumno', ''),
+            'boleta': intento.get('boleta', ''),
+            'motivo': intento.get('motivo', 'adeudos activos o préstamos vencidos'),
+            'hora': intento.get('hora', ''),
+        }
+
+    registros_bd = (
+        HistorialAdeudo.objects.filter(detalle__startswith=PREFIJO_INTENTO_BLOQUEADO)
+        .select_related('adeudo__alumno')
+        .order_by('-pk')[:limite]
+    )
+    for hist in registros_bd:
+        evento_id = f"bd_bloqueo:{hist.pk}"
+        alumno = hist.adeudo.alumno if hist.adeudo else None
+        texto = hist.detalle.replace(PREFIJO_INTENTO_BLOQUEADO, '', 1).strip()
+        if evento_id not in eventos_por_id:
+            eventos_por_id[evento_id] = {
+                'id': evento_id,
+                'alumno': _nombre_usuario(alumno) if alumno else '',
+                'boleta': alumno.boleta_credencial if alumno else '',
+                'motivo': texto,
+                'hora': timezone.localtime(hist.creado_en).strftime('%d/%m/%Y %H:%M') if hist.creado_en else '',
+                'texto_directo': texto,
+            }
+
+    return list(eventos_por_id.values())[:limite]
 
 
 def _nombre_usuario(user):
@@ -525,8 +599,14 @@ def vista_carrito(request):
     adeudos_activos = list(
         Adeudo.objects.filter(alumno=request.user, estatus=Adeudo.Estatus.ACTIVO)
     )
+    vencidos_alumno = [
+        v for v in obtener_prestamos_vencidos(ahora=ahora)
+        if v.get('solicitud') and v['solicitud'].alumno_id == request.user.id
+    ]
     bloqueado_por_adeudo = (
-        request.user.estatus == Usuario.Estatus.SANCIONADO or len(adeudos_activos) > 0
+        request.user.estatus == Usuario.Estatus.SANCIONADO
+        or len(adeudos_activos) > 0
+        or len(vencidos_alumno) > 0
     )
 
     carrito = _obtener_carrito_normalizado(request)
@@ -585,10 +665,22 @@ def vista_carrito(request):
 
         elif accion == 'confirmar_solicitud':
             if bloqueado_por_adeudo:
+                motivos = []
+                if vencidos_alumno:
+                    motivos.append(f"{len(vencidos_alumno)} préstamo(s) vencido(s)")
+                if adeudos_activos:
+                    motivos.append(f"{len(adeudos_activos)} adeudo(s) activo(s)")
+                if request.user.estatus == Usuario.Estatus.SANCIONADO and not motivos:
+                    motivos.append("estatus Sancionado")
+                motivo_texto = " y ".join(motivos) if motivos else "adeudos activos o préstamos vencidos"
+
+                _registrar_intento_bloqueado(request.user, motivo_texto, ahora)
+
                 messages.error(
                     request,
-                    'Solicitud denegada (Req. 3.1): Tienes adeudos activos o préstamos vencidos. '
-                    'Regulariza tu situación en el laboratorio antes de solicitar más material.'
+                    f"Solicitud denegada (Req. 3.1): Tienes {motivo_texto}. "
+                    f"Regulariza tu situación en el laboratorio antes de solicitar más material. "
+                    f"Se notificó al administrador sobre este intento."
                 )
                 return redirect('reservas:carrito')
 
@@ -663,6 +755,7 @@ def vista_carrito(request):
         'estatus_alumno': request.user.estatus,
         'bloqueado_por_adeudo': bloqueado_por_adeudo,
         'adeudos_activos': adeudos_activos,
+        'vencidos_alumno': vencidos_alumno,
     }
     return render(request, 'reservas/carrito.html', context)
 
@@ -844,10 +937,6 @@ def vista_fuera_horario(request):
     }
     return render(request, 'reservas/fuera_horario.html', context)
 
-
-# ==============================================================================
-# VISTA EXCLUSIVA PARA LABORATORISTA / ADMINISTRADOR (VENTANILLA)
-# ==============================================================================
 
 def _unidades_preseleccionadas_para_solicitud(solicitud):
     """Devuelve IDs de piezas DISPONIBLES respetando la cantidad solicitada por artículo."""
@@ -1852,10 +1941,24 @@ def vista_adeudos(request):
 @user_passes_test(lambda user: user.rol == Usuario.Rol.ADMINISTRADOR)
 @require_GET
 def notificaciones_administrador(_request):
-    """Devuelve eventos de solicitudes nuevas y préstamos vencidos (Req. 6.1.1)."""
+    """Devuelve eventos de solicitudes nuevas, préstamos vencidos e intentos bloqueados (Req. 3.1 y 6.1.1)."""
     ahora = timezone.localtime()
     sincronizar_adeudos(ahora=ahora)
     eventos = []
+
+    for intento in obtener_intentos_bloqueados_recientes(limite=25):
+        if intento.get('texto_directo'):
+            mensaje = f"Intento de préstamo bloqueado (Req. 3.1): {intento['texto_directo']}"
+        else:
+            mensaje = (
+                f"Intento de préstamo bloqueado (Req. 3.1): {intento.get('alumno')} "
+                f"({intento.get('boleta')}) intentó solicitar material teniendo "
+                f"{intento.get('motivo')} ({intento.get('hora')})."
+            )
+        eventos.append({
+            'id': intento['id'],
+            'mensaje': mensaje,
+        })
 
     pendientes = SolicitudPrestamo.objects.filter(
         estatus__in=(
