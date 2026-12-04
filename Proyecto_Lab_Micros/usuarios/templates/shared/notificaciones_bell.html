@@ -1,6 +1,45 @@
 {% if request.user.is_authenticated %}
+<style>
+    #notifDropdownContainer .notif-bell-btn,
+    #notifDropdownContainer .notif-bell-btn:hover,
+    #notifDropdownContainer .notif-bell-btn:focus,
+    #notifDropdownContainer .notif-bell-btn:active,
+    #notifDropdownContainer .notif-bell-btn.show {
+        background-color: rgba(255, 255, 255, 0.14) !important;
+        color: #ffffff !important;
+        border-color: rgba(255, 255, 255, 0.75) !important;
+        box-shadow: none !important;
+    }
+    #notifDropdownContainer .dropdown-menu.notif-menu-fixed {
+        position: fixed !important;
+        top: 58px !important;
+        right: 16px !important;
+        left: auto !important;
+        transform: none !important;
+        width: min(360px, calc(100vw - 32px)) !important;
+        max-height: 70vh !important;
+        overflow-y: auto !important;
+        z-index: 2000 !important;
+        border-radius: 10px !important;
+    }
+    @media (max-width: 768px) {
+        #notifDropdownContainer .dropdown-menu.notif-menu-fixed {
+            top: 56px !important;
+            right: 12px !important;
+            left: 12px !important;
+            width: auto !important;
+        }
+    }
+</style>
+
 <div class="dropdown me-2 d-inline-block" id="notifDropdownContainer">
-    <button class="btn btn-outline-light btn-sm position-relative" type="button" id="notifDropdown" data-bs-toggle="dropdown" aria-expanded="false" title="Notificaciones">
+    <button class="btn btn-outline-light btn-sm notif-bell-btn position-relative"
+            type="button"
+            id="notifDropdown"
+            data-bs-toggle="dropdown"
+            data-bs-auto-close="outside"
+            aria-expanded="false"
+            title="Notificaciones">
         🔔
         {% if notificaciones_no_leidas %}
             <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-warning text-dark">
@@ -8,7 +47,9 @@
             </span>
         {% endif %}
     </button>
-    <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-0" aria-labelledby="notifDropdown" style="min-width: 330px; max-width: 92vw; max-height: 380px; overflow-y: auto; z-index: 1095;">
+
+    <ul class="dropdown-menu dropdown-menu-end notif-menu-fixed shadow-lg border p-0"
+        aria-labelledby="notifDropdown">
         <li class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center sticky-top">
             <span class="fw-bold small" style="color: #6a1b29;">Notificaciones</span>
             <span class="badge rounded-pill {% if notificaciones_no_leidas %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
