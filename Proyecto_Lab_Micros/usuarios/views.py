@@ -293,9 +293,11 @@ def mantener_sesion(request):
     return JsonResponse({'ok': True})
 
 
-@require_POST
 def cerrar_sesion(request):
-    por_inactividad = request.POST.get('inactividad') == '1'
+    por_inactividad = (
+        request.POST.get('inactividad') == '1'
+        or request.GET.get('inactividad') == '1'
+    )
     auth_logout(request)
     destino = reverse('login')
     if por_inactividad:
