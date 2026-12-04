@@ -101,7 +101,7 @@
     </style>
     {% block extra_css %}{% endblock %}
 </head>
-<body class="{% if request.user.rol == 'ALUMNO' %}fixed-brand-layout{% endif %}">
+<body class="fixed-brand-layout">
     {% include "shared/brand_logos.html" %}
     <!-- Barra de navegación principal según el perfil (Req. 1.1.2) -->
     <nav class="navbar navbar-expand-lg navbar-custom px-3 px-md-4 py-2 shadow-sm">
