@@ -8,6 +8,7 @@ from xml.sax.saxutils import escape
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, user_passes_test
+from django.core.cache import cache
 from django.core.paginator import Paginator
 from django.db import transaction
 from django.db.models import Q, Value
@@ -525,8 +526,14 @@ def vista_carrito(request):
     adeudos_activos = list(
         Adeudo.objects.filter(alumno=request.user, estatus=Adeudo.Estatus.ACTIVO)
     )
+    vencidos_alumno = [
+        v for v in obtener_prestamos_vencidos(ahora=ahora)
+        if v.get('solicitud') and v['solicitud'].alumno_id == request.user.id
+    ]
     bloqueado_por_adeudo = (
-        request.user.estatus == Usuario.Estatus.SANCIONADO or len(adeudos_activos) > 0
+        request.user.estatus == Usuario.Estatus.SANCIONADO
+        or len(adeudos_activos) > 0
+        or len(vencidos_alumno) > 0
     )
 
     carrito = _obtener_carrito_normalizado(request)
@@ -583,10 +590,30 @@ def vista_carrito(request):
 
         elif accion == 'confirmar_solicitud':
             if bloqueado_por_adeudo:
+                motivos = []
+                if vencidos_alumno:
+                    motivos.append(f"{len(vencidos_alumno)} préstamo(s) vencido(s)")
+                if adeudos_activos:
+                    motivos.append(f"{len(adeudos_activos)} adeudo(s) activo(s)")
+                if request.user.estatus == Usuario.Estatus.SANCIONADO and not motivos:
+                    motivos.append("estatus Sancionado")
+                motivo_texto = " y ".join(motivos) if motivos else "adeudos activos o préstamos vencidos"
+
+                alertas_admin = cache.get('alertas_intento_prestamo_bloqueado', [])
+                alertas_admin.insert(0, {
+                    'id': f"bloqueo:{request.user.pk}:{ahora.strftime('%Y%m%d%H%M%S')}",
+                    'alumno': _nombre_usuario(request.user),
+                    'boleta': request.user.boleta_credencial,
+                    'motivo': motivo_texto,
+                    'hora': ahora.strftime('%d/%m/%Y %H:%M'),
+                })
+                cache.set('alertas_intento_prestamo_bloqueado', alertas_admin[:25], timeout=86400)
+
                 messages.error(
                     request,
-                    'Solicitud denegada (Req. 3.1): Tienes adeudos activos o préstamos vencidos. '
-                    'Regulariza tu situación en el laboratorio antes de solicitar más material.'
+                    f"Solicitud denegada (Req. 3.1): Tienes {motivo_texto}. "
+                    f"Regulariza tu situación en el laboratorio antes de solicitar más material. "
+                    f"Se notificó al administrador sobre este intento."
                 )
                 return redirect('reservas:carrito')
 
@@ -1806,10 +1833,20 @@ def vista_adeudos(request):
 @user_passes_test(lambda user: user.rol == Usuario.Rol.ADMINISTRADOR)
 @require_GET
 def notificaciones_administrador(_request):
-    """Devuelve eventos de solicitudes nuevas y préstamos vencidos (Req. 6.1.1)."""
+    """Devuelve eventos de solicitudes nuevas, préstamos vencidos e intentos bloqueados (Req. 3.1 y 6.1.1)."""
     ahora = timezone.localtime()
     sincronizar_adeudos(ahora=ahora)
     eventos = []
+
+    for intento in cache.get('alertas_intento_prestamo_bloqueado', []):
+        eventos.append({
+            'id': intento.get('id') or f"bloqueo:{intento.get('boleta')}:{intento.get('hora')}",
+            'mensaje': (
+                f"Intento de préstamo bloqueado (Req. 3.1): {intento.get('alumno')} "
+                f"({intento.get('boleta')}) intentó solicitar material teniendo "
+                f"{intento.get('motivo')} ({intento.get('hora')})."
+            ),
+        })
 
     pendientes = SolicitudPrestamo.objects.filter(
         estatus__in=(

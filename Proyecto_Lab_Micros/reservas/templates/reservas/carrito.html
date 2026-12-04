@@ -34,8 +34,20 @@
                     {% endfor %}
                 </ul>
             {% endif %}
-            <small class="text-dark">
-                Acude al laboratorio para devolver el equipo o liquidar tu adeudo y restablecer tu estatus a <strong>Activo</strong>.
+            {% if vencidos_alumno %}
+                <ul class="mb-2">
+                    {% for v in vencidos_alumno %}
+                        <li>
+                            <strong>{{ v.equipo.nombre|default:"Equipo" }}</strong>
+                            (<code>{{ v.equipo.id_unico|default:v.solicitud.folio }}</code>) —
+                            <span class="badge bg-danger">Préstamo vencido</span>:
+                            Folio {{ v.solicitud.folio }} con plazo de devolución vencido.
+                        </li>
+                    {% endfor %}
+                </ul>
+            {% endif %}
+            <small class="text-dark d-block">
+                Acude al laboratorio para devolver el equipo o liquidar tu adeudo y restablecer tu estatus a <strong>Activo</strong>. Si intentas enviar una solicitud estando bloqueado, se notificará al administrador.
             </small>
         </div>
         <a href="{% url 'reservas:mis_reservas' %}" class="btn btn-danger btn-sm fw-semibold">
@@ -182,7 +194,7 @@
                     <div class="d-grid">
                         <button type="submit" class="btn btn-guinda py-2 fw-bold" {% if not carrito or total_articulos <= 0 or bloqueado_por_adeudo %}disabled{% endif %}>
                             {% if bloqueado_por_adeudo %}
-                                Solicitud Bloqueada por Adeudo Activo
+                                Solicitud Bloqueada (Req. 3.1)
                             {% else %}
                                 Confirmar Solicitud y Reserva
                             {% endif %}
