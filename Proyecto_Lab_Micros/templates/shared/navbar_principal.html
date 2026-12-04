@@ -84,14 +84,17 @@
                 {% endif %}
             </ul>
 
-            <!-- Carrito fijo, nombre + perfil arriba a la derecha y Cerrar Sesión -->
+            <!-- Carrito fijo, campanita de notificaciones, nombre + perfil y Cerrar Sesión -->
             <div class="d-flex flex-wrap flex-lg-nowrap align-items-center gap-1 gap-xl-2 mt-2 mt-lg-0 ms-lg-2">
                 {% if request.user.is_authenticated %}
-                    <a href="{% url 'reservas:carrito' %}"
-                       class="btn btn-light text-dark fw-semibold btn-sm d-inline-flex align-items-center gap-1 {% if request.resolver_match.url_name == 'carrito' %}active{% endif %}"
-                       title="Ir al carrito de solicitudes">
-                        <span>🛒 Carrito: {{ carrito_count|default:0 }} artículo(s)</span>
-                    </a>
+                    {% if perfil == 'ALUMNO' %}
+                        <a href="{% url 'reservas:carrito' %}"
+                           class="btn btn-light text-dark fw-semibold btn-sm d-inline-flex align-items-center gap-1 {% if request.resolver_match.url_name == 'carrito' %}active{% endif %}"
+                           title="Ir al carrito de solicitudes">
+                            <span>🛒 Carrito: {{ carrito_count|default:0 }} artículo(s)</span>
+                        </a>
+                    {% endif %}
+                    {% include "shared/notificaciones_bell.html" %}
                     <span class="text-white user-greeting">
                         Hola, <strong>{{ request.user.first_name|default:request.user.boleta_credencial }}</strong>
                         ({{ request.user.get_rol_display }})

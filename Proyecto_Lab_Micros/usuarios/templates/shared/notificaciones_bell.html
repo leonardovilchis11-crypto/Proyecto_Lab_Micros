@@ -8,7 +8,7 @@
             </span>
         {% endif %}
     </button>
-    <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-0" aria-labelledby="notifDropdown" style="min-width: 330px; max-width: 92vw; max-height: 380px; overflow-y: auto; z-index: 1050;">
+    <ul class="dropdown-menu dropdown-menu-end shadow border-0 p-0" aria-labelledby="notifDropdown" style="min-width: 330px; max-width: 92vw; max-height: 380px; overflow-y: auto; z-index: 1095;">
         <li class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center sticky-top">
             <span class="fw-bold small" style="color: #6a1b29;">Notificaciones</span>
             <span class="badge rounded-pill {% if notificaciones_no_leidas %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
@@ -19,7 +19,12 @@
             {% for n in notificaciones %}
                 <li class="{% if not forloop.last %}border-bottom{% endif %}">
                     <div class="dropdown-item-text px-3 py-2 {% if n.leida == False %}bg-warning-subtle bg-opacity-25{% endif %}" style="white-space: normal;">
-                        <div class="fw-semibold small text-dark mb-1">{{ n.titulo }}</div>
+                        <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
+                            <span class="fw-semibold small text-dark">{{ n.titulo }}</span>
+                            {% if n.tipo %}
+                                <span class="badge text-bg-{{ n.tipo }}">{{ n.tipo }}</span>
+                            {% endif %}
+                        </div>
                         <div class="notif-mensaje small text-secondary" data-raw-msg="{{ n.mensaje|escape }}">{{ n.mensaje }}</div>
                     </div>
                 </li>
@@ -91,5 +96,4 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 </script>
 {% endif %}
-
 
