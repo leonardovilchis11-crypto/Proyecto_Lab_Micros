@@ -1,7 +1,7 @@
 from django.core.paginator import Paginator
 from django.shortcuts import redirect, render
 
-# Cumple Req. 2.4 (Escalabilidad >= 30 artículos individuales) y Req. 2.1 (ID único por pieza)
+# Inventario de piezas individuales agrupadas por modelo en el catálogo.
 INVENTARIO_ITEMS = [
     # Microcontroladores y Tarjetas de Desarrollo
     {'id': 1, 'id_unico': 'MIC-ESP32-001', 'nombre': 'Tarjeta de Desarrollo ESP32 NodeMCU', 'categoria': 'Microcontroladores', 'estante': 'Estante A', 'cajon': 'Cajón 1', 'estatus': 'DISPONIBLE', 'especificaciones': 'SoC Xtensa Dual-Core 32-bit LX6, Wi-Fi/BLE, 38 pines GPIO, incluye cable Micro-USB.', 'observaciones': '', 'motivo_baja': ''},
@@ -82,11 +82,242 @@ INVENTARIO_ITEMS = [
     {'id': 70, 'id_unico': 'CAB-BAN-005', 'nombre': 'Par de Cables Banana a Caimán para Fuente de Alimentación', 'categoria': 'Cables y Puntas de Prueba', 'estante': 'Estante C', 'cajon': 'Cajón 4', 'estatus': 'DISPONIBLE', 'especificaciones': 'Calibre 18 AWG siliconado, soporta hasta 10A para alimentar protoboards desde fuente DC.', 'observaciones': '', 'motivo_baja': ''},
 ]
 
+ARTICULOS_ADICIONALES = [
+    {
+        'prefijo': 'MIC-UNO',
+        'nombre': 'Tarjeta de Desarrollo Arduino Uno R3 ATmega328P',
+        'categoria': 'Microcontroladores',
+        'estante': 'Estante A',
+        'cajon': 'Cajón 6',
+        'cantidad': 3,
+        'especificaciones': 'ATmega328P a 16 MHz, 14 pines digitales, 6 entradas analógicas y conexión USB.',
+    },
+    {
+        'prefijo': 'INS-HAN',
+        'nombre': 'Osciloscopio USB Hantek 6022BE de 20 MHz',
+        'categoria': 'Instrumentos de Medición',
+        'estante': 'Estante B',
+        'cajon': 'Cajón 6',
+        'cantidad': 7,
+        'especificaciones': 'Osciloscopio digital de dos canales con conexión USB y muestreo de hasta 48 MS/s.',
+    },
+    {
+        'prefijo': 'PRO-PIC4',
+        'nombre': 'Programador y Depurador Microchip PICkit 4',
+        'categoria': 'Programadores y Depuradores',
+        'estante': 'Estante A',
+        'cajon': 'Cajón 7',
+        'cantidad': 4,
+        'especificaciones': 'Programador y depurador ICSP compatible con microcontroladores PIC y dsPIC.',
+    },
+    {
+        'prefijo': 'PRO-STLK',
+        'nombre': 'Depurador ST-LINK/V2 para microcontroladores STM32',
+        'categoria': 'Programadores y Depuradores',
+        'estante': 'Estante A',
+        'cajon': 'Cajón 8',
+        'cantidad': 6,
+        'especificaciones': 'Interfaz USB para programación y depuración SWD de tarjetas STM32.',
+    },
+    {
+        'prefijo': 'MIC-HC05',
+        'nombre': 'Módulo Bluetooth HC-05 para comunicación serial',
+        'categoria': 'Microcontroladores',
+        'estante': 'Estante A',
+        'cajon': 'Cajón 9',
+        'cantidad': 8,
+        'especificaciones': 'Módulo Bluetooth serie compatible con UART y niveles lógicos de 3.3 V.',
+    },
+    {
+        'prefijo': 'MIC-ESP01',
+        'nombre': 'Módulo Wi-Fi ESP8266 ESP-01',
+        'categoria': 'Microcontroladores',
+        'estante': 'Estante A',
+        'cajon': 'Cajón 10',
+        'cantidad': 3,
+        'especificaciones': 'Módulo Wi-Fi 2.4 GHz con interfaz UART y comandos AT.',
+    },
+    {
+        'prefijo': 'COM-PB830',
+        'nombre': 'Protoboard MB-102 de 830 puntos',
+        'categoria': 'Componentes Electrónicos',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 5',
+        'cantidad': 13,
+        'especificaciones': 'Placa de pruebas sin soldadura con 830 puntos y rieles laterales de alimentación.',
+    },
+    {
+        'prefijo': 'SEN-HCSR',
+        'nombre': 'Sensor ultrasónico HC-SR04',
+        'categoria': 'Sensores y Actuadores',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 6',
+        'cantidad': 4,
+        'especificaciones': 'Sensor de distancia por ultrasonido con pines de disparo y eco.',
+    },
+    {
+        'prefijo': 'SEN-DHT22',
+        'nombre': 'Sensor digital de temperatura y humedad DHT22',
+        'categoria': 'Sensores y Actuadores',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 7',
+        'cantidad': 6,
+        'especificaciones': 'Sensor digital de temperatura y humedad con salida de datos de un solo hilo.',
+    },
+    {
+        'prefijo': 'SEN-REL2',
+        'nombre': 'Módulo de relevadores de 5 V y 2 canales',
+        'categoria': 'Sensores y Actuadores',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 8',
+        'cantidad': 10,
+        'especificaciones': 'Dos relevadores con entradas de control compatibles con microcontroladores.',
+    },
+    {
+        'prefijo': 'SEN-ULN',
+        'nombre': 'Módulo controlador de motor ULN2003',
+        'categoria': 'Sensores y Actuadores',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 9',
+        'cantidad': 9,
+        'especificaciones': 'Tarjeta controladora de siete canales para motores y cargas inductivas.',
+    },
+    {
+        'prefijo': 'SEN-28BYJ',
+        'nombre': 'Motor paso a paso 28BYJ-48 con controlador',
+        'categoria': 'Sensores y Actuadores',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 10',
+        'cantidad': 5,
+        'especificaciones': 'Motor paso a paso unipolar de 5 V con tarjeta controladora ULN2003.',
+    },
+    {
+        'prefijo': 'COM-LCD16',
+        'nombre': 'Pantalla LCD de 16x2 con adaptador I2C',
+        'categoria': 'Componentes Electrónicos',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 11',
+        'cantidad': 8,
+        'especificaciones': 'Módulo alfanumérico de dos líneas con interfaz I2C.',
+    },
+    {
+        'prefijo': 'COM-TM1637',
+        'nombre': 'Display de 7 segmentos y 4 dígitos TM1637',
+        'categoria': 'Componentes Electrónicos',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 12',
+        'cantidad': 6,
+        'especificaciones': 'Módulo de visualización de cuatro dígitos con controlador TM1637.',
+    },
+    {
+        'prefijo': 'COM-MAT4',
+        'nombre': 'Teclado matricial de membrana 4x4',
+        'categoria': 'Componentes Electrónicos',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 13',
+        'cantidad': 7,
+        'especificaciones': 'Teclado matricial de 16 teclas para entradas digitales.',
+    },
+    {
+        'prefijo': 'PRO-CP2102',
+        'nombre': 'Convertidor USB a TTL CP2102',
+        'categoria': 'Programadores y Depuradores',
+        'estante': 'Estante A',
+        'cajon': 'Cajón 11',
+        'cantidad': 4,
+        'especificaciones': 'Adaptador USB a UART TTL con terminales para transmisión y recepción serial.',
+    },
+    {
+        'prefijo': 'FUE-LM2596',
+        'nombre': 'Módulo regulador de voltaje DC-DC LM2596',
+        'categoria': 'Fuentes de Poder',
+        'estante': 'Estante B',
+        'cajon': 'Cajón 7',
+        'cantidad': 12,
+        'especificaciones': 'Convertidor reductor ajustable con salida regulable mediante potenciómetro.',
+    },
+    {
+        'prefijo': 'COM-RES14',
+        'nombre': 'Juego de resistencias de precisión de 1/4 W',
+        'categoria': 'Componentes Electrónicos',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 14',
+        'cantidad': 3,
+        'especificaciones': 'Surtido de resistencias para prácticas de circuitos analógicos y digitales.',
+    },
+    {
+        'prefijo': 'COM-CAP',
+        'nombre': 'Juego de capacitores cerámicos surtidos',
+        'categoria': 'Componentes Electrónicos',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 15',
+        'cantidad': 5,
+        'especificaciones': 'Surtido de capacitores cerámicos para filtrado y temporización.',
+    },
+    {
+        'prefijo': 'INS-UT210',
+        'nombre': 'Pinza amperimétrica digital UNI-T UT210E',
+        'categoria': 'Instrumentos de Medición',
+        'estante': 'Estante B',
+        'cajon': 'Cajón 8',
+        'cantidad': 11,
+        'especificaciones': 'Medición de corriente AC/DC, voltaje, resistencia y continuidad.',
+    },
+    {
+        'prefijo': 'HER-SOL60',
+        'nombre': 'Estación de soldadura digital de 60 W',
+        'categoria': 'Herramientas de Laboratorio',
+        'estante': 'Estante D',
+        'cajon': 'Cajón 1',
+        'cantidad': 2,
+        'especificaciones': 'Estación de temperatura ajustable para soldadura electrónica.',
+    },
+    {
+        'prefijo': 'COM-PB400',
+        'nombre': 'Protoboard mini de 400 puntos',
+        'categoria': 'Componentes Electrónicos',
+        'estante': 'Estante C',
+        'cajon': 'Cajón 16',
+        'cantidad': 14,
+        'especificaciones': 'Placa de pruebas compacta sin soldadura para prototipos electrónicos.',
+    },
+    {
+        'prefijo': 'CAB-DUP40',
+        'nombre': 'Juego de cables Dupont macho-macho de 40 piezas',
+        'categoria': 'Cables y Puntas de Prueba',
+        'estante': 'Estante D',
+        'cajon': 'Cajón 2',
+        'cantidad': 9,
+        'especificaciones': 'Paquete de cables jumper para conexiones en protoboard y tarjetas de desarrollo.',
+    },
+]
+
+_siguiente_id = len(INVENTARIO_ITEMS) + 1
+for articulo in ARTICULOS_ADICIONALES:
+    for numero in range(1, articulo['cantidad'] + 1):
+        INVENTARIO_ITEMS.append({
+            'id': _siguiente_id,
+            'id_unico': f"{articulo['prefijo']}-{numero:03d}",
+            'nombre': articulo['nombre'],
+            'categoria': articulo['categoria'],
+            'estante': articulo['estante'],
+            'cajon': articulo['cajon'],
+            'estatus': 'DISPONIBLE',
+            'especificaciones': articulo['especificaciones'],
+            'observaciones': '',
+            'motivo_baja': '',
+        })
+        _siguiente_id += 1
+
 CATEGORIAS_SISTEMA = [
     'Microcontroladores',
     'Instrumentos de Medición',
     'Fuentes de Poder',
     'Cables y Puntas de Prueba',
+    'Programadores y Depuradores',
+    'Componentes Electrónicos',
+    'Sensores y Actuadores',
+    'Herramientas de Laboratorio',
 ]
 
 ETIQUETAS_ESTATUS = {
@@ -220,6 +451,10 @@ def nuevo_material(request):
                 'Instrumentos de Medición': 'INS',
                 'Fuentes de Poder': 'FUE',
                 'Cables y Puntas de Prueba': 'CAB',
+                'Programadores y Depuradores': 'PRO',
+                'Componentes Electrónicos': 'COM',
+                'Sensores y Actuadores': 'SEN',
+                'Herramientas de Laboratorio': 'HER',
             }
             pref = prefijos.get(categoria, 'MAT')
             sub = ''.join([c for c in descripcion.upper() if c.isalnum()])[:4] or 'EQP'

@@ -4,7 +4,7 @@ from copy import deepcopy
 from django.test import TestCase
 from django.urls import reverse
 
-from .views import INVENTARIO_ITEMS
+from .views import ARTICULOS_ADICIONALES, INVENTARIO_ITEMS
 
 
 class GestionInventarioTests(TestCase):
@@ -57,18 +57,21 @@ class GestionInventarioTests(TestCase):
 
 
 class CantidadPorModeloTests(TestCase):
-    def test_inventory_has_five_individual_units_per_model(self):
+    def test_catalog_has_37_distinct_models_with_variable_stock(self):
         cantidades = Counter(item['nombre'] for item in INVENTARIO_ITEMS)
         identificadores = [item['id_unico'] for item in INVENTARIO_ITEMS]
+        modelo_16 = ARTICULOS_ADICIONALES[1]['nombre']
+        modelo_21 = ARTICULOS_ADICIONALES[6]['nombre']
 
-        self.assertEqual(len(cantidades), 14)
-        self.assertEqual(set(cantidades.values()), {5})
+        self.assertEqual(len(cantidades), 37)
+        self.assertEqual(cantidades[modelo_16], 7)
+        self.assertEqual(cantidades[modelo_21], 13)
+        self.assertGreater(len(set(cantidades.values())), 1)
         self.assertEqual(len(identificadores), len(set(identificadores)))
-        self.assertEqual(len(INVENTARIO_ITEMS), 70)
 
         catalogo = self.client.get(reverse('catalogo:lista'))
         self.assertEqual(catalogo.status_code, 200)
-        self.assertEqual(
-            {equipo['total_unidades'] for equipo in catalogo.context['equipos']},
-            {5},
-        )
+        equipos = {equipo['nombre']: equipo for equipo in catalogo.context['equipos']}
+        self.assertEqual(len(equipos), 37)
+        self.assertEqual(equipos[modelo_16]['total_unidades'], 7)
+        self.assertEqual(equipos[modelo_21]['total_unidades'], 13)
