@@ -613,6 +613,8 @@ def vista_carrito(request):
     bloques = ReservaService.BLOQUES_HORARIOS
     total_articulos = sum(item['cantidad'] for item in carrito)
 
+    
+
     if request.method == 'POST':
         accion = request.POST.get('accion')
 
@@ -791,19 +793,29 @@ def vista_mis_reservas(request):
 
     sincronizar_adeudos(alumno=request.user)
     ahora = timezone.localtime()
+
+    query = request.GET.get('q', '').strip().lower()
+    filtro_estado = request.GET.get('estado', 'TODOS').upper()
+    if filtro_estado not in ('TODOS', 'PENDIENTE', 'EN_PRESTAMO'):
+        filtro_estado = 'TODOS'
+
     solicitudes = SolicitudPrestamo.objects.filter(
         alumno=request.user,
         estatus__in=(SolicitudPrestamo.Estatus.CONFIRMADA, SolicitudPrestamo.Estatus.SIN_CONFIRMAR),
     )
-    mis_reservas = []
+    reservas_pendientes = []
     for solicitud in solicitudes:
-        inicio_bloque = timezone.make_aware(datetime.combine(
-            solicitud.fecha,
-            time.fromisoformat(solicitud.bloque.split('-')[0].strip()),
-        ))
+        try:
+            hora_inicio = time.fromisoformat(solicitud.bloque.split('-')[0].strip())
+            inicio_bloque = timezone.make_aware(datetime.combine(solicitud.fecha, hora_inicio))
+            puede_cancelar = ahora < inicio_bloque
+        except (ValueError, IndexError):
+            puede_cancelar = True
+
         fila = _solicitud_a_fila(solicitud)
-        fila['puede_cancelar'] = ahora < inicio_bloque
-        mis_reservas.append(fila)
+        fila['tipo'] = 'PENDIENTE'
+        fila['puede_cancelar'] = puede_cancelar
+        reservas_pendientes.append(fila)
 
     prestamos_activos = []
     solicitudes_atendidas = SolicitudPrestamo.objects.filter(
@@ -821,29 +833,63 @@ def vista_mis_reservas(request):
         hora_limite = _fecha_hora_formateada(fecha_limite)
         if hora_limite:
             hora_limite = f'{hora_limite} hrs'
+
+        vencido = False
+        if fecha_limite:
+            try:
+                dt_limite = datetime.fromisoformat(fecha_limite)
+                if timezone.is_naive(dt_limite):
+                    dt_limite = timezone.make_aware(dt_limite)
+                vencido = timezone.localtime(dt_limite) <= ahora
+            except ValueError:
+                vencido = False
+
         prestamos_activos.append({
+            'tipo': 'EN_PRESTAMO',
             'folio': solicitud.folio,
             'equipos': ', '.join(
                 f"{item['nombre']} ({item['id_unico']})" for item in equipos_activos
             ),
-            'hora_limite': hora_limite,
-            'estatus': 'ACTIVO',
+            'hora_limite': hora_limite or 'Por confirmar',
+            'semaforo': 'rojo' if vencido else 'verde',
+            'semaforo_texto': 'Plazo vencido' if vencido else 'En tiempo',
             'comprobante': True,
         })
 
-    prestamos_activos.extend([
-        p for p in request.session.get('prestamos_activos_demo', [])
-        if p['boleta'] == request.user.boleta_credencial
-    ])
+    for p in request.session.get('prestamos_activos_demo', []):
+        if p.get('boleta') == request.user.boleta_credencial and p.get('estatus') == 'ACTIVO':
+            prestamos_activos.append({
+                'tipo': 'EN_PRESTAMO',
+                'folio': p.get('folio', 'PREST-DEMO'),
+                'equipos': p.get('equipos', ''),
+                'hora_limite': p.get('hora_limite', ''),
+                'semaforo': 'amarillo',
+                'semaforo_texto': 'Activo',
+                'comprobante': False,
+            })
+
+    if filtro_estado == 'PENDIENTE':
+        registros_visibles = reservas_pendientes
+    elif filtro_estado == 'EN_PRESTAMO':
+        registros_visibles = prestamos_activos
+    else:
+        registros_visibles = reservas_pendientes + prestamos_activos
+
+    if query:
+        registros_visibles = [
+            item for item in registros_visibles
+            if query in item.get('folio', '').lower()
+            or query in item.get('equipos', '').lower()
+        ]
 
     carrito = _obtener_carrito_normalizado(request)
     context = {
-        'reservas_pendientes': mis_reservas,
+        'query': request.GET.get('q', ''),
+        'filtro_estado': filtro_estado,
+        'registros_visibles': registros_visibles,
+        'reservas_pendientes': reservas_pendientes,
         'prestamos_activos': prestamos_activos,
         'carrito_count': sum(i['cantidad'] for i in carrito),
-        'historial_adeudos': Adeudo.objects.filter(
-            alumno=request.user,
-        ).prefetch_related('historial__actor'),
     }
     return render(request, 'reservas/mis_reservas.html', context)
 
