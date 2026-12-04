@@ -52,26 +52,43 @@
         aria-labelledby="notifDropdown">
         <li class="px-3 py-2 bg-light border-bottom d-flex justify-content-between align-items-center sticky-top">
             <span class="fw-bold small" style="color: #6a1b29;">Notificaciones</span>
-            <span class="badge rounded-pill {% if notificaciones_no_leidas %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
-                {{ notificaciones_no_leidas|default:0 }}
-            </span>
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge rounded-pill {% if notificaciones_no_leidas %}bg-warning text-dark{% else %}bg-secondary{% endif %}">
+                    {{ notificaciones_no_leidas|default:0 }}
+                </span>
+                <button type="button"
+                        id="btnLimpiarNotifsServidor"
+                        class="btn btn-link btn-sm text-decoration-none p-0 fw-semibold"
+                        style="color: #6a1b29;">
+                    Limpiar
+                </button>
+            </div>
         </li>
         {% if notificaciones %}
             {% for n in notificaciones %}
-                <li class="{% if not forloop.last %}border-bottom{% endif %}">
+                <li class="{% if not forloop.last %}border-bottom{% endif %}"
+                    data-server-notif-key="{{ n.id|default:forloop.counter }}_{{ n.titulo|slugify }}_{{ n.mensaje|truncatechars:40|slugify }}">
                     <div class="dropdown-item-text px-3 py-2 {% if n.leida == False %}bg-warning-subtle bg-opacity-25{% endif %}" style="white-space: normal;">
                         <div class="d-flex justify-content-between align-items-center gap-2 mb-1">
                             <span class="fw-semibold small text-dark">{{ n.titulo }}</span>
-                            {% if n.tipo %}
-                                <span class="badge text-bg-{{ n.tipo }}">{{ n.tipo }}</span>
-                            {% endif %}
+                            <div class="d-flex align-items-center gap-1">
+                                {% if n.tipo %}
+                                    <span class="badge text-bg-{{ n.tipo }}">{{ n.tipo }}</span>
+                                {% endif %}
+                                <button type="button"
+                                        class="btn btn-sm btn-link text-muted p-0 px-1 text-decoration-none btn-eliminar-notif-server"
+                                        title="Eliminar notificación"
+                                        aria-label="Eliminar notificación">
+                                    ×
+                                </button>
+                            </div>
                         </div>
                         <div class="notif-mensaje small text-secondary" data-raw-msg="{{ n.mensaje|escape }}">{{ n.mensaje }}</div>
                     </div>
                 </li>
             {% endfor %}
         {% else %}
-            <li class="dropdown-item-text small text-muted py-4 text-center">
+            <li class="dropdown-item-text small text-muted py-4 text-center notif-server-empty">
                 <div class="notif-empty-state">No tienes notificaciones nuevas.</div>
             </li>
         {% endif %}
@@ -82,6 +99,31 @@
 document.addEventListener("DOMContentLoaded", function () {
     const container = document.getElementById("notifDropdownContainer");
     if (!container) return;
+
+    const storageKey = "notif_alumno_descartadas_u_{{ request.user.pk|default:'anon' }}";
+
+    function obtenerDescartadas() {
+        try {
+            const raw = localStorage.getItem(storageKey);
+            const arr = raw ? JSON.parse(raw) : [];
+            return new Set(Array.isArray(arr) ? arr.map(String) : []);
+        } catch (err) {
+            return new Set();
+        }
+    }
+
+    function guardarDescartadas(ids) {
+        if (!ids || ids.length === 0) return;
+        const setIds = obtenerDescartadas();
+        ids.forEach(function (id) {
+            if (id) setIds.add(String(id));
+        });
+        try {
+            localStorage.setItem(storageKey, JSON.stringify(Array.from(setIds).slice(-300)));
+        } catch (err) {
+            // Ignorar errores de almacenamiento del navegador
+        }
+    }
 
     function formatearHora(isoStr) {
         if (!isoStr) return "";
@@ -134,6 +176,89 @@ document.addEventListener("DOMContentLoaded", function () {
             el.innerHTML = partes.join("");
         }
     });
+
+    function refrescarEstadoServidor() {
+        const menu = container.querySelector(".dropdown-menu");
+        if (!menu) return;
+
+        const serverItems = menu.querySelectorAll("[data-server-notif-key]");
+        const liveItems = menu.querySelectorAll("[data-live-notif-id]");
+        const totalVisibles = serverItems.length + liveItems.length;
+
+        const headerBadge = menu.querySelector("li.sticky-top .badge");
+        const btnBadge = container.querySelector("#notifDropdown .badge");
+
+        if (headerBadge) {
+            headerBadge.textContent = String(totalVisibles);
+            headerBadge.className = "badge rounded-pill " + (totalVisibles > 0 ? "bg-warning text-dark" : "bg-secondary");
+        }
+
+        if (totalVisibles > 0) {
+            if (btnBadge) {
+                btnBadge.textContent = String(totalVisibles);
+            } else {
+                const btn = container.querySelector("#notifDropdown");
+                if (btn) {
+                    const span = document.createElement("span");
+                    span.className = "position-absolute top-0 start-100 translate-middle badge rounded-pill bg-warning text-dark";
+                    span.textContent = String(totalVisibles);
+                    btn.appendChild(span);
+                }
+            }
+        } else if (btnBadge) {
+            btnBadge.remove();
+        }
+
+        let emptyLi = menu.querySelector(".notif-server-empty");
+        if (serverItems.length === 0 && liveItems.length === 0) {
+            if (!emptyLi) {
+                emptyLi = document.createElement("li");
+                emptyLi.className = "dropdown-item-text small text-muted py-4 text-center notif-server-empty";
+                emptyLi.innerHTML = '<div class="notif-empty-state">No tienes notificaciones nuevas.</div>';
+                menu.appendChild(emptyLi);
+            }
+        } else if (emptyLi) {
+            emptyLi.remove();
+        }
+    }
+
+    const descartadasIniciales = obtenerDescartadas();
+    container.querySelectorAll("[data-server-notif-key]").forEach(function (li) {
+        const key = li.getAttribute("data-server-notif-key");
+        if (key && descartadasIniciales.has(key)) {
+            li.remove();
+        }
+    });
+    refrescarEstadoServidor();
+
+    container.querySelectorAll(".btn-eliminar-notif-server").forEach(function (btn) {
+        btn.addEventListener("click", function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const li = btn.closest("[data-server-notif-key]");
+            if (!li) return;
+            const key = li.getAttribute("data-server-notif-key");
+            guardarDescartadas([key]);
+            li.remove();
+            refrescarEstadoServidor();
+        });
+    });
+
+    const btnLimpiarServidor = document.getElementById("btnLimpiarNotifsServidor");
+    if (btnLimpiarServidor) {
+        btnLimpiarServidor.addEventListener("click", function (ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            const keys = [];
+            container.querySelectorAll("[data-server-notif-key]").forEach(function (li) {
+                const key = li.getAttribute("data-server-notif-key");
+                if (key) keys.push(key);
+                li.remove();
+            });
+            guardarDescartadas(keys);
+            refrescarEstadoServidor();
+        });
+    }
 });
 </script>
 {% endif %}
