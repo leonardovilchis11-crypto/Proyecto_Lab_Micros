@@ -120,7 +120,7 @@
                             <a class="nav-link {% if request.resolver_match.url_name == 'devoluciones' %}active{% endif %}" href="{% url 'reservas:devoluciones' %}">Devoluciones</a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'gestion_inventario' %}active{% endif %}" href="{% url 'gestion_inventario' %}">Inventario</a>
+                            <a class="nav-link {% if request.resolver_match.url_name == 'gestion' %}active{% endif %}" href="{% url 'inventario:gestion' %}">Inventario</a>
                         </li>
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match.url_name == 'adeudos' %}active{% endif %}" href="{% url 'reservas:adeudos' %}">Adeudos</a>
