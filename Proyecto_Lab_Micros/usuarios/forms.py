@@ -246,9 +246,11 @@ class RegistroPersonalForm(forms.ModelForm):
         return credencial
 
     def clean_correo_institucional(self):
-        correo = (self.cleaned_data.get('correo_institucional') or '').strip()
+        correo = (self.cleaned_data.get('correo_institucional') or '').strip().lower()
         if not correo:
             raise ValidationError("El correo institucional es obligatorio.")
+        if not correo.endswith('@ipn.mx'):
+            raise ValidationError("El correo institucional debe pertenecer al dominio @ipn.mx.")
         qs = Usuario.objects.filter(correo_institucional__iexact=correo)
         if self.instance and self.instance.pk:
             qs = qs.exclude(pk=self.instance.pk)

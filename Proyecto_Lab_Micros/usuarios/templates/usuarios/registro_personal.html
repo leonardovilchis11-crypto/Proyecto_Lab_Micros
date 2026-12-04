@@ -120,6 +120,9 @@
                         {% endif %}<span class="asterisco-obligatorio">*</span>
                     </label>
                     {{ field }}
+                    {% if field.name == "correo_institucional" %}
+                        <span class="helptext">Debe usar un correo institucional terminado en @ipn.mx.</span>
+                    {% endif %}
                     {% if field.help_text %}
                         <span class="helptext">{{ field.help_text }}</span>
                     {% endif %}
@@ -144,5 +147,4 @@
 {% block extra_js %}
     {% include "shared/session_timeout.html" %}
 {% endblock %}
-
 
