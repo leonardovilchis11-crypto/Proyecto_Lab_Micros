@@ -408,10 +408,8 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 </script>
 {% endif %}
-{% if usuario.rol == 'ADMINISTRADOR' %}
-    {% include "reservas/admin_notifications.html" %}
-{% endif %}
 {% include "shared/session_timeout.html" %}
 </body>
 </html>
+
 
