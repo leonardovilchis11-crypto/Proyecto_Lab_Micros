@@ -12,6 +12,21 @@
 </div>
 
 <div class="card shadow-sm border-0">
+    <div class="card-body border-bottom">
+        <form method="get" class="row g-2 align-items-end">
+            <div class="col-12 col-md-8">
+                <label for="reporte_q" class="form-label fw-semibold">Buscar por periodo o nombre del archivo</label>
+                <input id="reporte_q" type="search" name="q" value="{{ query|default:'' }}"
+                       class="form-control" placeholder="Ej. 2026-11, Reporte_Inventario">
+            </div>
+            <div class="col-12 col-md-4 d-flex gap-2">
+                <button type="submit" class="btn btn-guinda">Buscar</button>
+                {% if query %}
+                <a href="{% url 'reservas:reportes_mensuales' %}" class="btn btn-outline-secondary">Limpiar</a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
     {% if reportes %}
     <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
@@ -39,8 +54,13 @@
     </div>
     {% else %}
     <div class="text-center py-5 px-3">
+        {% if query %}
+        <p class="fs-5 fw-semibold text-muted mb-2">No hay reportes que coincidan con la búsqueda</p>
+        <p class="text-muted mb-0">Prueba con otro periodo o nombre de archivo.</p>
+        {% else %}
         <p class="fs-5 fw-semibold text-muted mb-2">Aún no hay reportes mensuales</p>
         <p class="text-muted mb-0">Cuando se genere un reporte PDF, aparecerá aquí.</p>
+        {% endif %}
     </div>
     {% endif %}
 </div>

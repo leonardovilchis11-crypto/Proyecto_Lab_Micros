@@ -1384,6 +1384,7 @@ def vista_reportes_mensuales(request):
     if not _es_operador(request.user):
         return redirect('reservas:mis_reservas')
 
+    query = request.GET.get('q', '').strip()
     carpeta = Path(settings.BASE_DIR) / 'media' / 'reportes_mensuales'
     reportes = []
     if carpeta.is_dir():
@@ -1395,9 +1396,17 @@ def vista_reportes_mensuales(request):
                     'periodo': coincidencia.group(1),
                 })
     reportes.sort(key=lambda reporte: reporte['periodo'], reverse=True)
+    if query:
+        query_normalizada = query.lower()
+        reportes = [
+            reporte for reporte in reportes
+            if query_normalizada in reporte['nombre'].lower()
+            or query_normalizada in reporte['periodo'].lower()
+        ]
 
     return render(request, 'reservas/reportes_mensuales.html', {
         'reportes': reportes,
+        'query': query,
     })
 
 
