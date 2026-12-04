@@ -1,7 +1,6 @@
-from django.core.cache import cache
-
 from reservas.models import Adeudo, SolicitudPrestamo
 from reservas.services import obtener_alertas_prestamo, obtener_prestamos_vencidos
+from reservas.views import obtener_intentos_bloqueados_recientes
 
 
 def notificaciones_interfaz(request):
@@ -40,13 +39,17 @@ def notificaciones_interfaz(request):
             })
     else:
         if rol == 'ADMINISTRADOR':
-            for intento in cache.get('alertas_intento_prestamo_bloqueado', []):
-                notifs.append({
-                    'titulo': 'Intento bloqueado (Req. 3.1)',
-                    'mensaje': (
+            for intento in obtener_intentos_bloqueados_recientes(limite=5):
+                if intento.get('texto_directo'):
+                    mensaje = intento['texto_directo']
+                else:
+                    mensaje = (
                         f"{intento.get('alumno')} ({intento.get('boleta')}) intentó solicitar "
                         f"material teniendo {intento.get('motivo')} ({intento.get('hora')})."
-                    ),
+                    )
+                notifs.append({
+                    'titulo': 'Intento bloqueado (Req. 3.1)',
+                    'mensaje': mensaje,
                     'tipo': 'danger',
                 })
 

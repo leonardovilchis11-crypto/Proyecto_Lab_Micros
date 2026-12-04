@@ -34,9 +34,15 @@
     let conocidas = null;
     let errorMostrado = false;
 
+    function esAlertaCritica(mensaje) {
+        const texto = (mensaje || "").toLowerCase();
+        return texto.includes("bloqueado") || texto.includes("vencido") || texto.includes("adeudo");
+    }
+
     function mostrar(mensaje, error) {
         const toast = document.createElement("div");
-        toast.className = "alert " + (error ? "alert-danger" : "alert-info") + " alert-dismissible fade show notificacion-admin";
+        const esCritica = Boolean(error) || esAlertaCritica(mensaje);
+        toast.className = "alert " + (esCritica ? "alert-danger" : "alert-info") + " alert-dismissible fade show notificacion-admin";
         toast.setAttribute("role", "status");
         const texto = document.createElement("span");
         texto.textContent = mensaje;

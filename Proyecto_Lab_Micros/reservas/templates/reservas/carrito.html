@@ -192,7 +192,7 @@
                     </div>
 
                     <div class="d-grid">
-                        <button type="submit" class="btn btn-guinda py-2 fw-bold" {% if not carrito or total_articulos <= 0 or bloqueado_por_adeudo %}disabled{% endif %}>
+                        <button type="submit" class="btn btn-guinda py-2 fw-bold" {% if not carrito or total_articulos <= 0 %}disabled{% endif %}>
                             {% if bloqueado_por_adeudo %}
                                 Solicitud Bloqueada (Req. 3.1)
                             {% else %}
