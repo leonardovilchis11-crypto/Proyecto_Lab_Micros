@@ -30,6 +30,10 @@
             color: #dc3545;
             font-weight: 500;
         }
+        .navbar-custom {
+            background-color: #6a1b29;
+            color: white;
+        }
         @media (max-width: 768px) {
             body {
                 font-size: 15px;
@@ -50,8 +54,12 @@
         }
     </style>
 </head>
-<body class="bg-light pb-5">
+<body class="bg-light pb-5 fixed-brand-layout">
     {% include "shared/brand_logos.html" %}
+    <nav class="navbar navbar-custom px-4 py-2 shadow-sm">
+        <span class="navbar-brand mb-0 h1 text-white">ESIME Culhuacán — Cambiar contraseña</span>
+        <a href="{% url 'mi_cuenta' %}" class="btn btn-outline-light btn-sm">Mi cuenta</a>
+    </nav>
     <div class="container px-3 mt-3 mt-md-5" style="max-width: 460px;">
         <div class="card shadow p-3 p-sm-4 border-top border-4" style="border-color: #6a1b29 !important;">
             <h4 class="text-center mb-3" style="color: #6a1b29;">Actualizar Clave de Acceso</h4>
