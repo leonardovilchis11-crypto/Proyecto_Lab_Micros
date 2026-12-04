@@ -58,6 +58,14 @@
         .card-menu:hover {
             transform: translateY(-4px);
         }
+        .alerta-preventiva-61 {
+            border-left: 6px solid #b45309;
+            border-radius: 10px;
+            padding: 1rem 1.25rem;
+        }
+        .alerta-preventiva-61.alert-danger {
+            border-left-color: #842029;
+        }
 
         @media (max-width: 1399px) {
             .navbar-custom .navbar-brand {
@@ -135,7 +143,7 @@
 
     <div class="container my-4">
         {% if usuario.rol == 'ALUMNO' %}
-            <div id="alertas-prestamo" aria-live="polite"></div>
+            <div id="alertas-prestamo" class="mb-4" aria-live="polite"></div>
             {{ loan_alerts|json_script:"alertas-prestamo-data" }}
         {% endif %}
 
@@ -345,40 +353,58 @@ document.addEventListener("DOMContentLoaded", function () {
     const prestamos = JSON.parse(dataElement.textContent);
     const alertas = new Map();
 
-    function mostrarAlerta(prestamo, vencido) {
+    function renderizarAlerta(prestamo, estado, minutosRestantes) {
         let alerta = alertas.get(prestamo.id);
         if (!alerta) {
             alerta = document.createElement("div");
-            alerta.className = "alert shadow-sm";
             alerta.dataset.prestamoId = prestamo.id;
-            alertas.set(prestamo.id, alerta);
             container.appendChild(alerta);
+            alertas.set(prestamo.id, alerta);
         }
-        alerta.className = vencido ? "alert alert-danger shadow-sm" : "alert alert-warning shadow-sm";
-        alerta.textContent = vencido
-            ? "Préstamo vencido: devuelve " + prestamo.material + " (" + prestamo.id_material + ")."
-            : "Tu préstamo de " + prestamo.material + " vence en 15 minutos. Organiza su devolución.";
+
+        const esVencido = estado === "vencido";
+        alerta.className = "alert alerta-preventiva-61 shadow-sm mb-3 " + (esVencido ? "alert-danger" : "alert-warning");
+
+        const badgeTexto = esVencido
+            ? "PRÉSTAMO VENCIDO"
+            : "AVISO PREVENTIVO — QUEDAN " + Math.max(1, minutosRestantes) + " MIN";
+
+        const detalleHorario = prestamo.hora_limite
+            ? " (Límite: " + prestamo.hora_limite + (prestamo.bloque ? " · Bloque " + prestamo.bloque : "") + ")"
+            : "";
+
+        const mensajePrincipal = esVencido
+            ? "El tiempo de devolución para " + prestamo.material + (prestamo.id_material ? " (" + prestamo.id_material + ")" : "") + " ha vencido" + detalleHorario + ". Devuélvelo de inmediato para evitar o regularizar adeudos activos."
+            : "Faltan " + Math.max(1, minutosRestantes) + " minuto(s) para que concluya el bloque de 90 minutos y venza tu préstamo de " + prestamo.material + (prestamo.id_material ? " (" + prestamo.id_material + ")" : "") + detalleHorario + ". Organiza tu entrega a tiempo para evitar adeudos o préstamos vencidos.";
+
+        alerta.innerHTML =
+            '<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2">' +
+                '<div>' +
+                    '<span class="badge ' + (esVencido ? "text-bg-danger" : "text-bg-warning") + ' me-2">' + badgeTexto + '</span>' +
+                    '<strong>Folio ' + (prestamo.folio || "") + ':</strong> ' +
+                    '<span>' + mensajePrincipal + '</span>' +
+                '</div>' +
+            '</div>';
     }
 
-    const ahora = Date.now();
-    prestamos.forEach(function (prestamo) {
-        const aviso = Date.parse(prestamo.fecha_aviso);
-        const limite = Date.parse(prestamo.fecha_limite);
-        if (ahora >= limite) {
-            mostrarAlerta(prestamo, true);
-        } else if (ahora >= aviso) {
-            mostrarAlerta(prestamo, false);
-        } else {
-            window.setTimeout(function () {
-                mostrarAlerta(prestamo, false);
-            }, aviso - ahora);
-        }
-        if (ahora < limite) {
-            window.setTimeout(function () {
-                mostrarAlerta(prestamo, true);
-            }, limite - ahora);
-        }
-    });
+    function evaluarAlertas() {
+        const ahora = Date.now();
+        prestamos.forEach(function (prestamo) {
+            const aviso = Date.parse(prestamo.fecha_aviso);
+            const limite = Date.parse(prestamo.fecha_limite);
+            if (Number.isNaN(limite)) return;
+
+            if (ahora >= limite) {
+                renderizarAlerta(prestamo, "vencido", 0);
+            } else if (!Number.isNaN(aviso) && ahora >= aviso) {
+                const minutosRestantes = Math.ceil((limite - ahora) / 60000);
+                renderizarAlerta(prestamo, "proximo", minutosRestantes);
+            }
+        });
+    }
+
+    evaluarAlertas();
+    window.setInterval(evaluarAlertas, 15000);
 });
 </script>
 {% endif %}

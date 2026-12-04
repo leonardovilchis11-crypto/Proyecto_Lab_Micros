@@ -78,12 +78,35 @@ def _fecha_limite_datetime(valor):
     if not valor:
         return None
     try:
-        fecha = datetime.fromisoformat(valor)
+        fecha = datetime.fromisoformat(str(valor))
     except (TypeError, ValueError):
         return None
     if timezone.is_naive(fecha):
         fecha = timezone.make_aware(fecha)
     return timezone.localtime(fecha)
+
+
+def _fin_bloque_datetime(solicitud):
+    """Calcula el cierre del bloque de 90 minutos a partir de la fecha y bloque de la solicitud."""
+    fecha_obj = getattr(solicitud, 'fecha', None)
+    bloque_str = str(getattr(solicitud, 'bloque', '') or '').strip()
+    if not fecha_obj or '-' not in bloque_str:
+        return None
+
+    partes = bloque_str.split('-')
+    hora_fin_str = partes[1].strip()
+    try:
+        hora_fin = time.fromisoformat(hora_fin_str)
+    except ValueError:
+        try:
+            hora_inicio = time.fromisoformat(partes[0].strip())
+            dt_inicio = datetime.combine(fecha_obj, hora_inicio) + timedelta(minutes=90)
+            return timezone.make_aware(dt_inicio, timezone.get_current_timezone())
+        except ValueError:
+            return None
+
+    dt_fin = datetime.combine(fecha_obj, hora_fin)
+    return timezone.make_aware(dt_fin, timezone.get_current_timezone())
 
 
 def obtener_alertas_prestamo(alumno, ahora=None):
@@ -94,18 +117,21 @@ def obtener_alertas_prestamo(alumno, ahora=None):
         estatus=SolicitudPrestamo.Estatus.ATENDIDA,
     )
     for solicitud in solicitudes:
+        fin_bloque = _fin_bloque_datetime(solicitud)
         for equipo in solicitud.equipos:
             if not isinstance(equipo, dict) or not equipo.get('prestamo_activo') or equipo.get('devuelto'):
                 continue
-            limite = _fecha_limite_datetime(equipo.get('fecha_limite'))
+            limite = _fecha_limite_datetime(equipo.get('fecha_limite')) or fin_bloque
             if not limite:
                 continue
             alertas.append({
                 'id': f"{solicitud.folio}:{equipo.get('id_unico', '')}",
                 'folio': solicitud.folio,
+                'bloque': solicitud.bloque,
                 'material': equipo.get('nombre', 'Equipo de laboratorio'),
                 'id_material': equipo.get('id_unico', ''),
                 'fecha_limite': limite.isoformat(),
+                'hora_limite': limite.strftime('%H:%M'),
                 'fecha_aviso': (limite - timedelta(minutes=15)).isoformat(),
             })
     return alertas
@@ -121,10 +147,11 @@ def obtener_prestamos_vencidos(ahora=None, alumno=None):
 
     vencidos = []
     for solicitud in solicitudes:
+        fin_bloque = _fin_bloque_datetime(solicitud)
         for equipo in solicitud.equipos:
             if not isinstance(equipo, dict) or not equipo.get('prestamo_activo') or equipo.get('devuelto'):
                 continue
-            limite = _fecha_limite_datetime(equipo.get('fecha_limite'))
+            limite = _fecha_limite_datetime(equipo.get('fecha_limite')) or fin_bloque
             if limite and limite <= ahora:
                 vencidos.append({
                     'solicitud': solicitud,
@@ -152,7 +179,7 @@ def _enviar_notificacion_vencimiento(adeudo, equipo):
         )
         return False
 
-    limite = _fecha_limite_datetime(equipo.get('fecha_limite'))
+    limite = _fecha_limite_datetime(equipo.get('fecha_limite')) or _fin_bloque_datetime(adeudo.solicitud)
     limite_texto = (
         limite.strftime('%d/%m/%Y %H:%M') if limite else 'no disponible'
     )
@@ -205,6 +232,7 @@ def sincronizar_adeudos(ahora=None, alumno=None, actor=None):
         solicitudes = solicitudes.filter(alumno=alumno)
 
     for solicitud in solicitudes:
+        fin_bloque = _fin_bloque_datetime(solicitud)
         for equipo in solicitud.equipos:
             if not isinstance(equipo, dict) or not equipo.get('prestamo_activo'):
                 continue
@@ -215,7 +243,7 @@ def sincronizar_adeudos(ahora=None, alumno=None, actor=None):
                 tipo = Adeudo.Tipo.DANADO
                 motivo = equipo.get('observaciones_devolucion') or 'Material recibido dañado.'
             elif not equipo.get('devuelto'):
-                limite = _fecha_limite_datetime(equipo.get('fecha_limite'))
+                limite = _fecha_limite_datetime(equipo.get('fecha_limite')) or fin_bloque
                 if limite and limite <= ahora:
                     tipo = Adeudo.Tipo.NO_DEVUELTO
                     motivo = 'El material no se devolvió antes de la fecha límite.'
@@ -269,5 +297,4 @@ def sincronizar_adeudos(ahora=None, alumno=None, actor=None):
                 notificaciones_enviadas += 1
 
     return notificaciones_enviadas
-
 
