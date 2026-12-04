@@ -46,7 +46,7 @@
         }
     </style>
 </head>
-<body>
+<body class="{% if usuario.rol == 'ALUMNO' %}fixed-brand-layout{% endif %}">
     {% include "shared/brand_logos.html" %}
     <nav class="navbar navbar-custom px-3 px-md-4 py-2">
         <span class="navbar-brand mb-0 h1 text-white">
