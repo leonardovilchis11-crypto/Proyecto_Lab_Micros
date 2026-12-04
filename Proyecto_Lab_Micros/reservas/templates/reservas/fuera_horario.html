@@ -13,14 +13,14 @@
                     </span>
                 </div>
                 <h2 class="h4 fw-bold mb-3" style="color: var(--ipn-guinda);">
-                    {{ mensaje_restriccion }}
+                    {{ mensaje_restriccion|default:"El servicio de reservas y préstamos está disponible de lunes a viernes" }}
                 </h2>
                 <p class="text-muted mb-3">
                     Los módulos de reservación y carrito de solicitudes permanecen bloqueados durante sábados y domingos.
                 </p>
                 <div class="alert alert-light border mb-4">
                     <div class="small text-muted">Siguiente día hábil de atención:</div>
-                    <div class="fw-bold fs-6">{{ siguiente_dia_texto }} (a partir de las 07:00 hrs)</div>
+                    <div class="fw-bold fs-6">{{ siguiente_dia_texto }} (lunes a viernes, 07:00 a 22:00 hrs)</div>
                 </div>
                 <div class="d-grid d-sm-inline-block">
                     <a href="{% url 'catalogo:lista' %}" class="btn btn-guinda px-4 py-2">

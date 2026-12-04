@@ -591,7 +591,10 @@ def vista_carrito(request):
 
     ahora = timezone.localtime()
     hoy = ahora.date()
-    if not ReservaService.es_dia_habil(hoy):
+    if (
+        not ReservaService.MODO_PRUEBAS_SIN_RESTRICCION_HORARIA
+        and not ReservaService.es_dia_habil(hoy)
+    ):
         return redirect('reservas:fuera_horario')
 
     sincronizar_adeudos(ahora=ahora, alumno=request.user)
@@ -612,8 +615,6 @@ def vista_carrito(request):
     carrito = _obtener_carrito_normalizado(request)
     bloques = ReservaService.BLOQUES_HORARIOS
     total_articulos = sum(item['cantidad'] for item in carrito)
-
-    
 
     if request.method == 'POST':
         accion = request.POST.get('accion')
@@ -929,10 +930,22 @@ def vista_fuera_horario(request):
         return redirect('reservas:bandeja_solicitudes')
 
     siguiente_habil = ReservaService.obtener_siguiente_dia_habil(timezone.localdate())
+    dias_es = {
+        0: 'Lunes',
+        1: 'Martes',
+        2: 'Miércoles',
+        3: 'Jueves',
+        4: 'Viernes',
+        5: 'Sábado',
+        6: 'Domingo',
+    }
+    siguiente_dia_texto = f"{dias_es[siguiente_habil.weekday()]} {siguiente_habil.strftime('%d/%m/%Y')}"
+
     carrito = _obtener_carrito_normalizado(request)
     context = {
+        'mensaje_restriccion': 'El servicio de reservas y préstamos está disponible de lunes a viernes',
         'siguiente_dia_habil': siguiente_habil,
-        'siguiente_dia_texto': siguiente_habil.strftime('%d/%m/%Y'),
+        'siguiente_dia_texto': siguiente_dia_texto,
         'carrito_count': sum(i['cantidad'] for i in carrito),
     }
     return render(request, 'reservas/fuera_horario.html', context)

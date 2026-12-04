@@ -137,8 +137,9 @@
     {% include "shared/brand_logos.html" %}
     {% include "shared/navbar_principal.html" %}
 
-    <div class="bg-warning-subtle border-bottom text-center py-2 px-2 small text-dark">
-        Horario operativo del laboratorio: <strong>Lunes a Viernes de 07:00 a 22:00 hrs</strong>
+    <div class="bg-warning-subtle border-bottom text-center py-2 px-3 small text-dark" role="region" aria-label="Horario operativo institucional">
+        <strong>Horario operativo institucional:</strong> Lunes a viernes de <strong>07:00 a 22:00 horas</strong>
+        <span class="d-block d-md-inline text-muted">(préstamos, entregas y reservaciones presenciales o digitales)</span>
     </div>
 
     <div class="container my-4">
@@ -411,5 +412,4 @@ document.addEventListener("DOMContentLoaded", function () {
 {% include "shared/session_timeout.html" %}
 </body>
 </html>
-
 
