@@ -1,5 +1,5 @@
-from django.shortcuts import render, redirect
-from inventario.views import INVENTARIO_ITEMS, CATEGORIAS_SISTEMA
+from django.shortcuts import redirect, render
+from inventario.views import CATEGORIAS_SISTEMA, INVENTARIO_ITEMS
 from reservas.views import _sincronizar_inventario_prestamos
 
 
@@ -24,7 +24,7 @@ def vista_catalogo(request):
     disponibilidad = request.GET.get('disponibilidad', '').strip()
 
     # Retiramos permanentemente las bajas definitivas de la vista general (Req. 5.2)
-    items_activos = [m for m in INVENTARIO_ITEMS if m['estatus'] != 'BAJA_DEFINITIVA']
+    items_activos = [m for m in INVENTARIO_ITEMS if m.get('estatus') != 'BAJA_DEFINITIVA']
 
     # Agrupamos por modelo para mostrar el conteo real de unidades y el estado individual
     grupos = {}
@@ -47,9 +47,9 @@ def vista_catalogo(request):
             }
         grupos[clave]['total_unidades'] += 1
         grupos[clave]['unidades'].append(item)
-        if item['estatus'] == 'DISPONIBLE':
+        if item.get('estatus') == 'DISPONIBLE':
             grupos[clave]['disponibles'] += 1
-        elif item['estatus'] == 'PRESTADO':
+        elif item.get('estatus') == 'PRESTADO':
             grupos[clave]['prestados'] += 1
         else:
             grupos[clave]['mantenimiento'] += 1
@@ -95,7 +95,7 @@ def vista_catalogo(request):
 def detalle_equipo(request, item_id):
     _sincronizar_inventario_prestamos()
     equipo_base = next(
-        (m for m in INVENTARIO_ITEMS if m['id'] == item_id and m['estatus'] != 'BAJA_DEFINITIVA'),
+        (m for m in INVENTARIO_ITEMS if m['id'] == item_id and m.get('estatus') != 'BAJA_DEFINITIVA'),
         None,
     )
     if not equipo_base:
@@ -103,10 +103,10 @@ def detalle_equipo(request, item_id):
 
     unidades_modelo = [
         m for m in INVENTARIO_ITEMS
-        if m['nombre'] == equipo_base['nombre'] and m['estatus'] != 'BAJA_DEFINITIVA'
+        if m['nombre'] == equipo_base['nombre'] and m.get('estatus') != 'BAJA_DEFINITIVA'
     ]
-    disponibles = sum(1 for u in unidades_modelo if u['estatus'] == 'DISPONIBLE')
-    primera_disponible = next((u for u in unidades_modelo if u['estatus'] == 'DISPONIBLE'), equipo_base)
+    disponibles = sum(1 for u in unidades_modelo if u.get('estatus') == 'DISPONIBLE')
+    primera_disponible = next((u for u in unidades_modelo if u.get('estatus') == 'DISPONIBLE'), equipo_base)
 
     # Conservamos los filtros previos en el botón "Regresar al catálogo" (Req. 2.0.2)
     q = request.GET.get('q', '')
@@ -130,7 +130,7 @@ def detalle_equipo(request, item_id):
 def agregar_al_carrito(request, item_id):
     _sincronizar_inventario_prestamos()
     equipo = next(
-        (m for m in INVENTARIO_ITEMS if m['id'] == item_id and m['estatus'] != 'BAJA_DEFINITIVA'),
+        (m for m in INVENTARIO_ITEMS if m['id'] == item_id and m.get('estatus') != 'BAJA_DEFINITIVA'),
         None,
     )
     if not equipo:
@@ -168,7 +168,7 @@ def agregar_al_carrito(request, item_id):
         existente.setdefault('especificaciones', equipo.get('especificaciones', ''))
     else:
         unidad_disponible = next(
-            (m for m in INVENTARIO_ITEMS if m['nombre'] == equipo['nombre'] and m['estatus'] == 'DISPONIBLE'),
+            (m for m in INVENTARIO_ITEMS if m['nombre'] == equipo['nombre'] and m.get('estatus') == 'DISPONIBLE'),
             equipo,
         )
         carrito.append({
@@ -187,4 +187,3 @@ def agregar_al_carrito(request, item_id):
         f"Se agregó '{equipo['nombre']}' a tu carrito ({cantidad_actual_modelo + 1}/{disponibles} disponibles)."
     )
     return redirect('catalogo:lista')
-
