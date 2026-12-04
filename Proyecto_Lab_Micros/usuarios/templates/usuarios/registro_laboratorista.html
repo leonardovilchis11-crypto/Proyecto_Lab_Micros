@@ -8,29 +8,38 @@
     <style>
         .navbar-custom { background-color: #6a1b29; color: white; }
         .footer-custom { background-color: #333; color: white; }
-        form p {
+        .campo-grupo {
             margin-bottom: 1rem;
         }
-        form p label {
+        .campo-grupo label.form-label {
             display: block;
             font-weight: 600;
             margin-bottom: 0.35rem;
         }
-        form ul {
-            font-size: 0.875rem;
-            color: #555;
-            padding-left: 1.2rem;
-            margin-top: 0.4rem;
+        .asterisco-obligatorio {
+            color: #dc3545;
+            font-weight: 700;
+            margin-left: 2px;
         }
-        form .helptext {
+        .aviso-obligatorios {
+            border-left: 4px solid #6a1b29;
+            background-color: #fdf6f7;
+            font-size: 0.9rem;
+        }
+        .helptext {
             display: block;
             font-size: 0.85rem;
             color: #6c757d;
             margin-top: 0.35rem;
         }
-        form ul.errorlist {
+        .errorlist {
+            list-style: none;
             color: #dc3545;
             font-weight: 500;
+            font-size: 0.875rem;
+            padding-left: 0;
+            margin-top: 0.35rem;
+            margin-bottom: 0;
         }
 
         @media (max-width: 768px) {
@@ -81,11 +90,48 @@
 
     <div class="container px-3 mt-4 mt-sm-5 mb-5" style="max-width: 500px;">
         <div class="card shadow p-3 p-sm-4 border-top border-4" style="border-color: #6a1b29 !important;">
-            <h3 class="h4 text-center mb-3" style="color: #6a1b29;">Registro de Laboratorista</h3>
+            <h3 class="h4 text-center mb-1" style="color: #6a1b29;">Registro de Laboratorista</h3>
+            <p class="text-center text-muted small mb-3">
+                Requiere número de empleado / credencial y correo institucional <strong>@ipn.mx</strong>.
+            </p>
+
+            <div class="alert aviso-obligatorios text-dark py-2 px-3 mb-3" role="alert">
+                Todos los campos son obligatorios ( <span class="asterisco-obligatorio">*</span> ). Si algún campo queda vacío o inválido, se indicará aquí sin borrar lo que ya escribiste.
+            </div>
 
             <form method="post" novalidate>
                 {% csrf_token %}
-                {{ form.as_p }}
+
+                {% if form.non_field_errors %}
+                    <div class="alert alert-danger py-2 px-3 small">
+                        {{ form.non_field_errors }}
+                    </div>
+                {% endif %}
+
+                {% for field in form %}
+                    <div class="campo-grupo">
+                        <label for="{{ field.id_for_label }}" class="form-label">
+                            {% if field.name == 'boleta_credencial' %}
+                                Número de empleado / credencial
+                            {% else %}
+                                {{ field.label }}
+                            {% endif %}
+                            <span class="asterisco-obligatorio" aria-hidden="true">*</span>
+                        </label>
+                        {{ field }}
+                        {% if field.help_text %}
+                            <span class="helptext">{{ field.help_text|safe }}</span>
+                        {% endif %}
+                        {% if field.errors %}
+                            <ul class="errorlist">
+                                {% for error in field.errors %}
+                                    <li>{{ error }}</li>
+                                {% endfor %}
+                            </ul>
+                        {% endif %}
+                    </div>
+                {% endfor %}
+
                 <button type="submit" class="btn w-100 text-white mt-3" style="background-color: #6a1b29;">
                     Registrarme como Laboratorista
                 </button>

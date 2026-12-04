@@ -281,52 +281,97 @@ class RegistroPersonalForm(forms.ModelForm):
 class RegistroLaboratoristaPublicoForm(forms.ModelForm):
     first_name = forms.CharField(
         max_length=150,
+        required=True,
         label="Nombre(s)",
+        error_messages={'required': 'El nombre es obligatorio.'},
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej. Pablo'})
     )
     last_name = forms.CharField(
         max_length=150,
+        required=True,
         label="Apellidos",
+        error_messages={'required': 'Los apellidos son obligatorios.'},
         widget=forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Ej. Hernández López'})
     )
     password = forms.CharField(
+        required=True,
         widget=forms.PasswordInput(render_value=True, attrs={'class': 'form-control'}),
         min_length=8,
-        label="Clave de acceso"
+        label="Clave de acceso",
+        error_messages={
+            'required': 'La clave de acceso es obligatoria.',
+            'min_length': 'La clave de acceso debe tener al menos 8 caracteres.',
+        },
     )
     confirmar_password = forms.CharField(
+        required=True,
         widget=forms.PasswordInput(render_value=True, attrs={'class': 'form-control'}),
-        label="Confirmar clave"
+        label="Confirmar clave",
+        error_messages={'required': 'Debes confirmar la clave de acceso.'},
     )
 
     class Meta:
         model = Usuario
         fields = ['first_name', 'last_name', 'boleta_credencial', 'correo_institucional', 'password']
+        labels = {
+            'boleta_credencial': 'Número de empleado / credencial',
+            'correo_institucional': 'Correo Institucional',
+        }
+        error_messages = {
+            'boleta_credencial': {
+                'required': 'El número de empleado / credencial es obligatorio.',
+                'unique': 'Este número de empleado / credencial ya se encuentra registrado.',
+            },
+            'correo_institucional': {
+                'required': 'El correo institucional es obligatorio.',
+                'unique': 'Este correo institucional ya se encuentra registrado.',
+            },
+        }
         widgets = {
-            'boleta_credencial': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'Número de empleado / credencial'}),
-            'correo_institucional': forms.EmailInput(attrs={'class': 'form-control', 'placeholder': 'usuario@ipn.mx'}),
+            'boleta_credencial': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Número de empleado / credencial',
+            }),
+            'correo_institucional': forms.EmailInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'usuario@ipn.mx',
+            }),
         }
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        for campo in self.fields.values():
+            campo.required = True
+
     def clean_boleta_credencial(self):
-        credencial = self.cleaned_data.get('boleta_credencial', '').strip()
-        if Usuario.objects.filter(boleta_credencial=credencial).exists():
-            raise ValidationError("Este número de credencial ya se encuentra registrado.")
+        credencial = (self.cleaned_data.get('boleta_credencial') or '').strip()
+        if not credencial:
+            raise ValidationError("El número de empleado / credencial es obligatorio.")
+        if Usuario.objects.filter(boleta_credencial__iexact=credencial).exists():
+            raise ValidationError("Este número de empleado / credencial ya se encuentra registrado.")
         return credencial
 
     def clean_correo_institucional(self):
-        correo = self.cleaned_data.get('correo_institucional', '').strip()
-        if not correo.endswith('@ipn.mx'):
-            raise ValidationError("El correo del laboratorista debe pertenecer al dominio institucional @ipn.mx.")
+        correo = (self.cleaned_data.get('correo_institucional') or '').strip().lower()
+        if not correo:
+            raise ValidationError("El correo institucional es obligatorio.")
+        if correo.endswith('@gmail.com') or not correo.endswith('@ipn.mx'):
+            raise ValidationError("Solo se permite correo institucional @ipn.mx (no se acepta @gmail.com ni otros dominios).")
+        if Usuario.objects.filter(correo_institucional__iexact=correo).exists():
+            raise ValidationError("Este correo institucional ya se encuentra registrado.")
         return correo
 
     def clean(self):
         cleaned_data = super().clean()
-        if cleaned_data.get("password") != cleaned_data.get("confirmar_password"):
-            raise ValidationError("Las claves de acceso no coinciden.")
+        password = cleaned_data.get("password")
+        confirmar = cleaned_data.get("confirmar_password")
+        if password and confirmar and password != confirmar:
+            self.add_error("confirmar_password", "Las claves de acceso no coinciden.")
         return cleaned_data
 
     def save(self, commit=True):
         usuario = super().save(commit=False)
+        usuario.correo_institucional = (usuario.correo_institucional or '').strip().lower()
         usuario.username = _generar_username_nombre_completo(
             usuario,
             self.cleaned_data.get("first_name"),
@@ -396,5 +441,7 @@ class EditarUsuarioForm(forms.ModelForm):
         if commit:
             usuario.save()
         return usuario
+
+    
 
     
